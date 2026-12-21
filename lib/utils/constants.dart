@@ -157,6 +157,19 @@ const List<String> mpvAnime4KShaders = [
   'Anime4K_Restore_CNN_VL.glsl',
 ];
 
+/// Super-resolution filters (restore-only sharpen)
+const List<String> mpvAnime4KShadersSharpen = [
+  'Anime4K_Restore_CNN_S.glsl',
+];
+
+const List<String> mpvAnime4KShadersSharpenCompute = [
+  'Anime4K_Restore_CNN_S_Compute.glsl',
+];
+
+const List<String> mpvAnime4KShadersSharpenComputeMobile = [
+  'Anime4K_Restore_CNN_S_Compute_Mobile.glsl',
+];
+
 /// Super-resolution filters (lite)
 const List<String> mpvAnime4KShadersLite = [
   'Anime4K_Clamp_Highlights.glsl',
