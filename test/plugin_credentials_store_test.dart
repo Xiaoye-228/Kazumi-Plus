@@ -105,6 +105,61 @@ void main() {
       expect(PluginCredentialsStore.instance.tokenFor(pluginName), isNull);
     });
 
+    test('guest credentials persist, expire and clear independently', () async {
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+      await PluginCredentialsStore.instance.saveCredentials(
+        pluginName,
+        username: 'u',
+        password: 'p',
+      );
+      await PluginCredentialsStore.instance.saveGuestCredential(
+        pluginName,
+        credential: 'guest-secret',
+        expiresAt: expiresAt,
+      );
+      await PluginCredentialsStore.instance.saveToken(pluginName, 't');
+
+      expect(
+        PluginCredentialsStore.instance.hasValidGuestCredential(pluginName),
+        isTrue,
+      );
+      expect(
+        PluginCredentialsStore.instance.guestCredentialFor(pluginName),
+        'guest-secret',
+      );
+
+      await PluginCredentialsStore.instance.clearToken(pluginName);
+      expect(
+        PluginCredentialsStore.instance.guestCredentialFor(pluginName),
+        'guest-secret',
+      );
+
+      PluginCredentialsStore.instance = PluginCredentialsStore.fresh();
+      await PluginCredentialsStore.instance.load();
+      expect(
+        PluginCredentialsStore.instance.guestCredentialExpiresAtFor(pluginName),
+        expiresAt,
+      );
+      expect(
+        PluginCredentialsStore.instance.hasValidGuestCredential(pluginName),
+        isTrue,
+      );
+
+      await PluginCredentialsStore.instance.clearGuestCredential(pluginName);
+      expect(
+        PluginCredentialsStore.instance.guestCredentialFor(pluginName),
+        isNull,
+      );
+      expect(
+        PluginCredentialsStore.instance.hasValidGuestCredential(pluginName),
+        isFalse,
+      );
+      expect(
+        PluginCredentialsStore.instance.hasCredentials(pluginName),
+        isTrue,
+      );
+    });
+
     test('skips malformed persisted entries', () async {
       final box =
           await Hive.openBox<String>('pluginCredentials');

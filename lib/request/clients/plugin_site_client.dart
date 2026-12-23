@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/request/core/network_error_mapper.dart';
@@ -75,6 +77,85 @@ class PluginSiteClient {
         cancelToken: cancelToken,
       );
       return response.data ?? '';
+    } on DioException catch (e) {
+      throw await NetworkErrorMapper.mapException(e);
+    }
+  }
+
+  /// Sends a request and keeps the response body as bytes.
+  ///
+  /// [acceptErrorStatus] is for protocols that carry useful JSON/protobuf
+  /// error envelopes in non-2xx responses. Transport failures still surface
+  /// as [NetworkException].
+  Future<(int, Uint8List)> requestBytes(
+    String url, {
+    required String method,
+    Map<String, dynamic> headers = const {},
+    Map<String, dynamic> queryParameters = const {},
+    Object? data,
+    CancelToken? cancelToken,
+    bool directConnection = false,
+    bool followRedirects = true,
+    String bodyType = 'json',
+    bool acceptErrorStatus = false,
+  }) async {
+    try {
+      if (cancelToken?.isCancelled == true) throw cancelToken!.cancelError!;
+      final resolving = _resolver.resolve(
+        directConnection: directConnection,
+        target: Uri.parse(url),
+      );
+      final route = cancelToken == null
+          ? await resolving
+          : await Future.any<SourceNetworkRoute>([
+              resolving,
+              cancelToken.whenCancel.then<SourceNetworkRoute>(
+                (error) => throw error,
+              ),
+            ]);
+      if (cancelToken?.isCancelled == true) throw cancelToken!.cancelError!;
+      final requestHeaders = _headers(headers);
+      if (data != null) {
+        switch (bodyType) {
+          case 'json':
+            requestHeaders.putIfAbsent(
+              'content-type',
+              () => 'application/json',
+            );
+            break;
+          case 'form':
+            requestHeaders.putIfAbsent(
+              'content-type',
+              () => Headers.formUrlEncodedContentType,
+            );
+            break;
+        }
+      }
+      final response = await _dioForRoute(route).request<List<int>>(
+        url,
+        queryParameters: queryParameters,
+        data: data,
+        options: Options(
+          method: method,
+          responseType: ResponseType.bytes,
+          headers: requestHeaders,
+          followRedirects: followRedirects,
+          validateStatus: acceptErrorStatus
+              ? (status) => status != null
+              : (followRedirects
+                    ? null
+                    : (status) =>
+                          status != null && status >= 200 && status < 300),
+        ),
+        cancelToken: cancelToken,
+      );
+      final body = response.data;
+      return (
+        response.statusCode ?? 0,
+        body == null
+            ? Uint8List(0)
+            : (body is Uint8List ? body : Uint8List.fromList(body)),
+      );
     } on DioException catch (e) {
       throw await NetworkErrorMapper.mapException(e);
     }

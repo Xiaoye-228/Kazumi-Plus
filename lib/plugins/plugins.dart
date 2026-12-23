@@ -1,10 +1,13 @@
+import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/api_auth_config.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
+import 'package:kazumi/plugins/lanerc_config.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/plugin/api_rule_engine.dart';
+import 'package:kazumi/services/plugin/lanerc_rule_engine.dart';
 import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/http_headers.dart';
 
@@ -79,6 +82,11 @@ class Plugin {
   /// authentication; the credentials themselves are stored locally.
   ApiAuthConfig? auth;
 
+  /// Fork-only native protocol adapter. A rule with this block enabled routes
+  /// search, chapters, login and playback through [LanercRuleEngine] instead
+  /// of the declarative API/XPath engine.
+  LanercConfig? lanercConfig;
+
   /// Rule source type label: API / XPath / mixed, derived from the search and
   /// chapter parsing modes.
   ///
@@ -125,6 +133,7 @@ class Plugin {
     this.grpc,
     this.protobufHttp,
     this.auth,
+    this.lanercConfig,
   }) : searchApiConfig = searchApiConfig ?? ApiSearchConfig(),
        chapterApiConfig = chapterApiConfig ?? ApiChapterConfig(),
        antiCrawlerConfig = antiCrawlerConfig ?? AntiCrawlerConfig.empty();
@@ -182,6 +191,11 @@ class Plugin {
           : null,
       auth: json['auth'] is Map
           ? ApiAuthConfig.fromJson(Map<String, dynamic>.from(json['auth']))
+          : null,
+      lanercConfig: json['lanercConfig'] is Map
+          ? LanercConfig.fromJson(
+              Map<String, dynamic>.from(json['lanercConfig']),
+            )
           : null,
     );
   }
@@ -254,6 +268,7 @@ class Plugin {
       if (grpc != null) 'grpc': grpc!.toJson(),
       if (protobufHttp != null) 'protobufHttp': protobufHttp!.toJson(),
       if (auth != null) 'auth': auth!.toJson(),
+      if (lanercConfig != null) 'lanercConfig': lanercConfig!.toJson(),
     };
   }
 
@@ -287,10 +302,14 @@ class Plugin {
     // remains in the rule.
     auth: authEnabled ? auth : null,
     play: chapterApiConfig.play,
+    lanercConfig: lanercConfig,
   );
 
   /// Whether playback can skip the webview and call the rule's play API directly.
-  bool get hasPlayApi => chapterApiConfig.play != null;
+  bool get hasPlayApi => chapterApiConfig.play != null || lanercEnabled;
+
+  /// Whether this rule uses the fork's native Lanerc protocol adapter.
+  bool get lanercEnabled => lanercConfig?.enabled ?? false;
 
   /// Input to the play API: native protobuf rules use the resource value from
   /// the episode/chapter directly without treating the opaque identifier as a
@@ -330,6 +349,44 @@ class Plugin {
   /// [RuleAuthFailedException] if the login endpoint rejects the request.
   Future<String> login({RuleCancelToken? cancelToken}) {
     return _ruleEngine.login(_executionConfig, cancelToken: cancelToken);
+  }
+
+  /// Fetches Lanerc danmaku by Lanerc content ID and 1-based episode index.
+  Future<List<DanmakuEntry>> fetchLanercDanmaku({
+    required String contentId,
+    required int episode,
+    RuleCancelToken? cancelToken,
+  }) {
+    return _ruleEngine.fetchLanercDanmaku(
+      _executionConfig,
+      contentId: contentId,
+      episode: episode,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Requests a numbered image challenge for Lanerc's guest playback path.
+  Future<LanercGuestChallenge> requestLanercGuestChallenge({
+    RuleCancelToken? cancelToken,
+  }) {
+    return _ruleEngine.requestLanercGuestChallenge(
+      _executionConfig,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Submits the selected guest challenge answer and stores the credential.
+  Future<int> submitLanercGuestChallenge({
+    required String challengeId,
+    required int selected,
+    RuleCancelToken? cancelToken,
+  }) {
+    return _ruleEngine.submitLanercGuestChallenge(
+      _executionConfig,
+      challengeId: challengeId,
+      selected: selected,
+      cancelToken: cancelToken,
+    );
   }
 
   Future<RuleSearchTrace> traceSearch(

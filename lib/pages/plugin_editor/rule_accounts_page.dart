@@ -9,6 +9,8 @@ import 'package:kazumi/bean/widget/empty_state_widget.dart';
 import 'package:kazumi/pages/plugin_editor/rule_management_widgets.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
+import 'package:kazumi/services/plugin/lanerc_protocol.dart';
+import 'package:kazumi/services/plugin/lanerc_rule_engine.dart';
 import 'package:kazumi/services/plugin/plugin_credentials_store.dart';
 
 /// Lists installed rules that declare a login flow and lets the user store an
@@ -28,8 +30,9 @@ class RuleAccountsPage extends StatefulWidget {
 class _RuleAccountsPageState extends State<RuleAccountsPage> {
   final PluginCredentialsStore _store = PluginCredentialsStore.instance;
 
-  List<Plugin> get _authRules =>
-      widget.controller.pluginList.where((rule) => rule.authEnabled).toList();
+  List<Plugin> get _authRules => widget.controller.pluginList
+      .where((rule) => rule.authEnabled || rule.lanercEnabled)
+      .toList();
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +63,8 @@ class _RuleAccountsPageState extends State<RuleAccountsPage> {
                       title: '规则账号',
                       description:
                           '部分规则需要登录后才能取到播放地址。账号只保存在本机，'
-                          '仅发送给该规则自己的登录接口。',
+                          '仅发送给该规则自己的登录接口。Lanerc 通常可直接播放，'
+                          '账号和游客验证是可选取流后备。',
                       icon: Icons.key_rounded,
                     ),
                     const SizedBox(height: 16),
@@ -94,9 +98,27 @@ class _AccountCard extends StatelessWidget {
   final PluginCredentialsStore store;
   final VoidCallback onChanged;
 
-  bool get _configured => plugin.auth?.usesSavedToken == true
+  bool get _accountConfigured => plugin.auth?.usesSavedToken == true
       ? store.hasToken(plugin.name)
       : store.hasCredentials(plugin.name);
+
+  bool get _guestConfigured =>
+      plugin.lanercEnabled && store.hasValidGuestCredential(plugin.name);
+
+  bool get _configured => _accountConfigured || _guestConfigured;
+
+  String get _statusText {
+    if (_accountConfigured) {
+      return plugin.auth?.usesSavedToken == true
+          ? '已保存访问令牌'
+          : '已保存账号 ${store.usernameFor(plugin.name) ?? ''}';
+    }
+    if (_guestConfigured) return '已保存游客凭据';
+    if (plugin.lanercEnabled) {
+      return '未配置登录 / 游客凭据（可选后备）';
+    }
+    return plugin.auth?.usesSavedToken == true ? '需要访问令牌' : '需要登录';
+  }
 
   Future<void> _editToken(BuildContext context) async {
     final result = await showDialog<String>(
@@ -157,7 +179,11 @@ class _AccountCard extends StatelessWidget {
     final confirmed = await KazumiDialog.show<bool>(
       builder: (context) => AlertDialog(
         title: const Text('清除账号'),
-        content: Text('清除「${plugin.name}」的账号与缓存令牌？'),
+        content: Text(
+          plugin.lanercEnabled
+              ? '清除「${plugin.name}」的账号、游客凭据与缓存令牌？'
+              : '清除「${plugin.name}」的账号与缓存令牌？',
+        ),
         actions: [
           TextButton(
             onPressed: () => KazumiDialog.dismiss(),
@@ -175,6 +201,19 @@ class _AccountCard extends StatelessWidget {
     onChanged();
     if (context.mounted) {
       KazumiDialog.showToast(context: context, message: '账号已清除');
+    }
+  }
+
+  Future<void> _verifyGuest(BuildContext context) async {
+    final verified = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _LanercGuestDialog(plugin: plugin),
+    );
+    if (verified != true) return;
+    onChanged();
+    if (context.mounted) {
+      KazumiDialog.showToast(context: context, message: '游客验证通过，凭据已保存');
     }
   }
 
@@ -202,19 +241,33 @@ class _AccountCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _configured
-                        ? (plugin.auth?.usesSavedToken == true
-                              ? '已保存访问令牌'
-                              : '已保存账号 ${store.usernameFor(plugin.name) ?? ''}')
-                        : (plugin.auth?.usesSavedToken == true
-                              ? '需要访问令牌'
-                              : '需要登录'),
+                    _statusText,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: _configured
+                      color: _configured || plugin.lanercEnabled
                           ? colors.onSurfaceVariant
                           : colors.error,
                     ),
                   ),
+                  if (plugin.lanercEnabled) ...[
+                    const SizedBox(height: 2),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => unawaited(_verifyGuest(context)),
+                        icon: const Icon(
+                          Icons.verified_user_outlined,
+                          size: 18,
+                        ),
+                        label: Text(_guestConfigured ? '更新游客验证' : '游客验证'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -239,6 +292,200 @@ class _AccountCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+String _lanercErrorMessage(Object error) {
+  if (error is LanercException) return error.message;
+  return error.toString();
+}
+
+class _LanercGuestDialog extends StatefulWidget {
+  const _LanercGuestDialog({required this.plugin});
+
+  final Plugin plugin;
+
+  @override
+  State<_LanercGuestDialog> createState() => _LanercGuestDialogState();
+}
+
+class _LanercGuestDialogState extends State<_LanercGuestDialog> {
+  LanercGuestChallenge? _challenge;
+  int? _selected;
+  bool _loading = true;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _challenge = null;
+      _selected = null;
+      _error = null;
+    });
+    try {
+      final challenge = await widget.plugin.requestLanercGuestChallenge();
+      if (!mounted) return;
+      setState(() => _challenge = challenge);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = '获取游客验证码失败：${_lanercErrorMessage(error)}');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    final challenge = _challenge;
+    final selected = _selected;
+    if (challenge == null || selected == null || _submitting) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.plugin.submitLanercGuestChallenge(
+        challengeId: challenge.challengeId,
+        selected: selected,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = '验证失败：${_lanercErrorMessage(error)}');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final challenge = _challenge;
+    return AlertDialog(
+      title: const Text('Lanerc 游客验证'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '请查看图片，在下方选择正确答案。验证通过后，Lanerc 剧集可使用游客凭据取流。',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              if (_loading)
+                const SizedBox(
+                  height: 160,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (challenge != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
+                    color: colors.surfaceContainerHighest,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 420,
+                        maxHeight: 280,
+                      ),
+                      child: Image.memory(
+                        challenge.imageBytes,
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('验证码图片无法显示，请换一张重试'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (
+                      var option = 1;
+                      option <= challenge.optionCount;
+                      option++
+                    )
+                      ChoiceChip(
+                        label: Text('选项 $option'),
+                        selected: _selected == option,
+                        onSelected: _submitting
+                            ? null
+                            : (selected) => setState(
+                                () => _selected = selected ? option : null,
+                              ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '验证码约 ${challenge.expiresIn} 秒内有效；如已过期请换一张。',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Text(
+                      _error!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting
+              ? null
+              : () => Navigator.of(context).pop(false),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: _loading || _submitting ? null : _load,
+          child: const Text('换一张'),
+        ),
+        FilledButton(
+          onPressed:
+              _loading || _submitting || _selected == null || challenge == null
+              ? null
+              : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('验证'),
+        ),
+      ],
     );
   }
 }

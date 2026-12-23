@@ -5,6 +5,7 @@ import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
+import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
@@ -539,6 +540,18 @@ abstract class _VideoPageController with Store implements Disposable {
         url,
         playVariables: resolvedEpisode.playVariables,
       );
+    } on RuleAuthRequiredException {
+      if (session.isStale) return;
+      _failLoading('该规则需要登录或完成游客验证，请前往「设置 → 规则账号」配置后重试');
+      return;
+    } on RuleAuthFailedException catch (e) {
+      if (session.isStale) return;
+      KazumiLogger().e(
+        'VideoPageController: rule account login failed',
+        error: e,
+      );
+      _failLoading('规则账号登录失败：${e.cause ?? '请检查账号和密码'}');
+      return;
     } catch (e) {
       if (session.isStale) return;
       KazumiLogger().e(
@@ -553,6 +566,12 @@ abstract class _VideoPageController with Store implements Disposable {
     _finishLoading();
     KazumiLogger().i('VideoPageController: play api resolved $videoUrl');
 
+    final lanercContentId = currentPlugin.lanercEnabled
+        ? resolvedEpisode.playVariables['contentId']?.toString()
+        : null;
+    final lanercEpisodeIndex = currentPlugin.lanercEnabled
+        ? resolvedEpisode.playVariables['episodeIndex']
+        : null;
     final params = PlaybackInitParams(
       videoUrl: videoUrl,
       offset: offset,
@@ -562,6 +581,10 @@ abstract class _VideoPageController with Store implements Disposable {
       pluginName: currentPlugin.name,
       episode: resolvedEpisode.listIndex,
       danmakuEpisodeNumber: resolvedEpisode.danmakuEpisodeNumber,
+      lanercDanmakuContentId: lanercContentId,
+      lanercDanmakuEpisode: lanercEpisodeIndex is int
+          ? lanercEpisodeIndex + 1
+          : null,
       pageUrl: resolvedEpisode.pageUrl,
       sortNumber: resolvedEpisode.sortNumber,
       httpHeaders: {
@@ -673,12 +696,38 @@ abstract class _VideoPageController with Store implements Disposable {
     final danmakuSession = _danmakuSessions.begin();
     playerController.danmaku.beginDanmakuLoad();
     try {
-      final result = await playerController.danmaku.fetchDanmaku(
-        params.bangumiId,
-        params.pluginName,
-        params.danmakuEpisodeNumber,
-        downloadTaskNumber: params.downloadTaskNumber,
-      );
+      DanmakuLoadResult? result;
+      final lanercContentId = params.lanercDanmakuContentId;
+      final lanercEpisode = params.lanercDanmakuEpisode;
+      if (lanercContentId != null && lanercEpisode != null) {
+        try {
+          final entries = await currentPlugin.fetchLanercDanmaku(
+            contentId: lanercContentId,
+            episode: lanercEpisode,
+          );
+          playerController.danmaku.recordDanmakuSource(
+            name: 'Lanerc',
+            url: '',
+          );
+          result = DanmakuLoadResult.success(
+            danmakus: entries,
+            bangumiID: params.bangumiId,
+          );
+        } catch (error) {
+          KazumiLogger().w(
+            'VideoPageController: failed to load Lanerc danmaku',
+            error: error,
+          );
+        }
+      }
+      if (result == null || !result.hasDanmakus) {
+        result = await playerController.danmaku.fetchDanmaku(
+          params.bangumiId,
+          params.pluginName,
+          params.danmakuEpisodeNumber,
+          downloadTaskNumber: params.downloadTaskNumber,
+        );
+      }
       if (session.isActive && danmakuSession.isActive) {
         if (result.hasDanmakus) {
           final bool enableDanmaku = GStorage.getSetting(

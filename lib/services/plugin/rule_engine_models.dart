@@ -4,6 +4,7 @@ import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/plugins/api_auth_config.dart';
 import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
+import 'package:kazumi/plugins/lanerc_config.dart';
 
 typedef RuleCancelToken = CancelToken;
 
@@ -79,7 +80,7 @@ class RuleAuthFailedException implements Exception {
   String toString() => badCredentials
       ? 'RuleAuthFailedException: $pluginName 账号或密码不正确'
       : 'RuleAuthFailedException: $pluginName login failed'
-          '${cause != null ? ' ($cause)' : ''}';
+            '${cause != null ? ' ($cause)' : ''}';
 }
 
 /// Immutable runtime snapshot built from a plugin rule.
@@ -109,6 +110,7 @@ class RuleExecutionConfig {
     this.grpc,
     this.protobufHttp,
     this.play,
+    this.lanercConfig,
   });
 
   /// Whether requests for this rule bypass proxies and connect directly.
@@ -146,6 +148,10 @@ class RuleExecutionConfig {
 
   /// API that returns media URLs, or null when playback requires a webview.
   final ApiPlayConfig? play;
+
+  /// Fork-only native Lanerc adapter config. When enabled, search/chapters,
+  /// login and playback are handled by the Lanerc protocol implementation.
+  final LanercConfig? lanercConfig;
 }
 
 class PreparedRuleRequest {

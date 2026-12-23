@@ -127,6 +127,53 @@ class PluginCredentialsStore {
   String? refreshTokenFor(String pluginName) =>
       _entryFor(pluginName)?.refreshToken;
 
+  /// The cached Lanerc guest credential for [pluginName], or null if none.
+  String? guestCredentialFor(String pluginName) =>
+      _entryFor(pluginName)?.guestCredential;
+
+  /// Unix seconds at which the cached guest credential expires, if known.
+  int? guestCredentialExpiresAtFor(String pluginName) =>
+      _entryFor(pluginName)?.guestCredentialExpiresAt;
+
+  /// Whether a non-expired Lanerc guest credential is stored.
+  bool hasValidGuestCredential(String pluginName) {
+    final entry = _entryFor(pluginName);
+    final credential = entry?.guestCredential;
+    if (credential == null || credential.trim().isEmpty) return false;
+    final expiresAt = entry?.guestCredentialExpiresAt;
+    if (expiresAt == null || expiresAt <= 0) return true;
+    final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    return expiresAt > nowSeconds;
+  }
+
+  Future<void> saveGuestCredential(
+    String pluginName, {
+    required String credential,
+    required int expiresAt,
+  }) async {
+    final existing = _entryFor(pluginName) ?? _Entry();
+    await _putEntry(
+      pluginName,
+      existing.copyWith(
+        guestCredential: credential.trim(),
+        guestCredentialExpiresAt: expiresAt > 0 ? expiresAt : null,
+      ),
+    );
+  }
+
+  Future<void> clearGuestCredential(String pluginName) async {
+    final existing = _entryFor(pluginName);
+    if (existing == null ||
+        (existing.guestCredential == null &&
+            existing.guestCredentialExpiresAt == null)) {
+      return;
+    }
+    await _putEntry(
+      pluginName,
+      existing.copyWith(guestCredential: null, guestCredentialExpiresAt: null),
+    );
+  }
+
   /// Caches the login token for [pluginName]. Clears any old refresh token
   /// unless a paired refresh token is supplied.
   Future<void> saveToken(String pluginName, String token) async {
@@ -183,6 +230,8 @@ class _Entry {
     this.password = '',
     this.token,
     this.refreshToken,
+    this.guestCredential,
+    this.guestCredentialExpiresAt,
   });
 
   factory _Entry.fromJson(Map<String, dynamic> json) => _Entry(
@@ -190,21 +239,30 @@ class _Entry {
     password: json['password'] as String? ?? '',
     token: json['token'] as String?,
     refreshToken: json['refreshToken'] as String?,
+    guestCredential: json['guestCredential'] as String?,
+    guestCredentialExpiresAt: (json['guestCredentialExpiresAt'] as num?)
+        ?.toInt(),
   );
 
   String username;
   String password;
   String? token;
   String? refreshToken;
+  String? guestCredential;
+  int? guestCredentialExpiresAt;
 
   bool get _hasToken => token != null && token!.isNotEmpty;
   bool get _hasRefreshToken => refreshToken != null && refreshToken!.isNotEmpty;
+  bool get _hasGuestCredential =>
+      guestCredential != null && guestCredential!.isNotEmpty;
 
   _Entry copyWith({
     String? username,
     String? password,
     Object? token = _unsetEntryField,
     Object? refreshToken = _unsetEntryField,
+    Object? guestCredential = _unsetEntryField,
+    Object? guestCredentialExpiresAt = _unsetEntryField,
   }) {
     return _Entry(
       username: username ?? this.username,
@@ -214,6 +272,13 @@ class _Entry {
       refreshToken: identical(refreshToken, _unsetEntryField)
           ? this.refreshToken
           : refreshToken as String?,
+      guestCredential: identical(guestCredential, _unsetEntryField)
+          ? this.guestCredential
+          : guestCredential as String?,
+      guestCredentialExpiresAt:
+          identical(guestCredentialExpiresAt, _unsetEntryField)
+          ? this.guestCredentialExpiresAt
+          : guestCredentialExpiresAt as int?,
     );
   }
 
@@ -222,5 +287,8 @@ class _Entry {
     'password': password,
     if (_hasToken) 'token': token,
     if (_hasRefreshToken) 'refreshToken': refreshToken,
+    if (_hasGuestCredential) 'guestCredential': guestCredential,
+    if (guestCredentialExpiresAt != null)
+      'guestCredentialExpiresAt': guestCredentialExpiresAt,
   };
 }

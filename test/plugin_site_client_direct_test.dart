@@ -297,4 +297,42 @@ void main() {
       expect(routes.single.proxyUrl, 'http://127.0.0.1:7897');
     },
   );
+
+  test('requestBytes preserves bytes, body and routing', () async {
+    final (status, bytes) = await client().requestBytes(
+      'https://example.com/play',
+      method: 'POST',
+      headers: {'accept': 'application/x-protobuf'},
+      data: '{"resource_id":"r1"}',
+      directConnection: true,
+      bodyType: 'none',
+    );
+    expect(status, 200);
+    expect(utf8.decode(bytes), 'ok');
+    expect(adapter.requests.single.responseType, ResponseType.bytes);
+    expect(adapter.requests.single.headers['accept'], 'application/x-protobuf');
+    expect(adapter.payloads.single, '{"resource_id":"r1"}');
+    expect(routes.single.mode, SourceNetworkMode.directGateway);
+  });
+
+  test(
+    'requestBytes can return a non-2xx envelope for protocol parsing',
+    () async {
+      adapter = _RecordingAdapter(
+        status: 400,
+        body: '{"code":400,"msg":"bad account"}',
+      );
+      dio.httpClientAdapter = adapter;
+      final (status, bytes) = await client().requestBytes(
+        'https://example.com/login',
+        method: 'POST',
+        data: '{}',
+        directConnection: true,
+        bodyType: 'none',
+        acceptErrorStatus: true,
+      );
+      expect(status, 400);
+      expect(utf8.decode(bytes), contains('bad account'));
+    },
+  );
 }

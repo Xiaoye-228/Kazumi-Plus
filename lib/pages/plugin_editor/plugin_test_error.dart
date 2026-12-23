@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:kazumi/request/core/network_error_mapper.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/plugin/api_rule_strategy.dart';
+import 'package:kazumi/services/plugin/lanerc_protocol.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart';
 
 Future<String> pluginTestErrorMessage(
@@ -42,6 +43,8 @@ Future<String> pluginTestErrorMessage(
       return _networkMessage(error);
     case ApiRuleFormatException():
       return 'API 规则配置或响应格式有误，请检查字段映射和 JSONPath。';
+    case LanercException(:final message):
+      return message;
     case FormatException():
       return '规则或响应格式有误，请检查规则配置及站点返回内容。';
     default:

@@ -748,7 +748,10 @@ class _CatalogRuleAction extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     if (!busy && status == PluginCatalogItemStatus.installed) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        // RuleCard reserves 32px for its bottom action row. Vertical padding
+        // here used to leave only 4px for the label, clipping “已安装” into
+        // three dots. Keep only the horizontal inset.
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

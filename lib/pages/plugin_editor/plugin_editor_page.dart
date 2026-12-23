@@ -1691,6 +1691,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
       chapterMode: chapterMode,
       searchApiConfig: searchConfig,
       chapterApiConfig: chapterConfig,
+      lanercConfig: widget.plugin.lanercConfig,
       antiCrawlerConfig: AntiCrawlerConfig(
         enabled: antiCrawlerEnabled,
         captchaType: captchaType,
@@ -1728,6 +1729,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
       sourcePath: valueOf(searchApiSourcePathController),
       sourceTemplate: valueOf(searchApiSourceTemplateController),
     );
+    if (widget.plugin.lanercEnabled) return config;
     if (!shouldValidate) return config;
     if (config.request.url.isEmpty) {
       throw const FormatException('搜索请求地址不能为空');
@@ -1790,6 +1792,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
       // enabled flag in the rule format, so an absent block means "webview".
       play: _playApiEnabled ? _buildPlayApiConfig() : null,
     );
+    if (widget.plugin.lanercEnabled) return config;
     if (chapterMode != RuleMode.api) return config;
     if (config.request.url.isEmpty) {
       throw const FormatException('选集请求地址不能为空');

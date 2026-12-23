@@ -9,6 +9,8 @@ class PlaybackInitParams {
   final String pluginName;
   final int episode;
   final int danmakuEpisodeNumber;
+  final String? lanercDanmakuContentId;
+  final int? lanercDanmakuEpisode;
   final int? downloadTaskNumber;
   final String pageUrl;
 
@@ -34,6 +36,8 @@ class PlaybackInitParams {
     required this.pluginName,
     required this.episode,
     required this.danmakuEpisodeNumber,
+    this.lanercDanmakuContentId,
+    this.lanercDanmakuEpisode,
     this.downloadTaskNumber,
     required this.httpHeaders,
     required this.adBlockerEnabled,

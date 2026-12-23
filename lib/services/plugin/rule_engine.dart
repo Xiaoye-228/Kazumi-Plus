@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/plugins/api_auth_config.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
@@ -10,6 +11,7 @@ import 'package:kazumi/request/clients/plugin_site_client.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/api_rule_strategy.dart';
+import 'package:kazumi/services/plugin/lanerc_rule_engine.dart';
 import 'package:kazumi/services/plugin/plugin_cookie_manager.dart';
 import 'package:kazumi/services/plugin/plugin_credentials_store.dart';
 import 'package:kazumi/services/plugin/proto/proto_schema.dart';
@@ -45,6 +47,7 @@ class RuleEngine {
     bool logFailures = true,
     GrpcCaller? grpcCaller,
     ProtoSchema Function(ApiGrpcConfig config)? schemaLoader,
+    LanercRuleEngine? lanercEngine,
   }) : _requestExecutor =
            requestExecutor ??
            DefaultRuleRequestExecutor(
@@ -55,7 +58,8 @@ class RuleEngine {
        _xpathStrategy = xpathStrategy,
        _logFailures = logFailures,
        _grpcCaller = grpcCaller ?? sendRuleGrpc,
-       _schemaLoader = schemaLoader ?? loadRuleProtoSchema;
+       _schemaLoader = schemaLoader ?? loadRuleProtoSchema,
+       _lanercEngine = lanercEngine ?? LanercRuleEngine();
 
   final RuleRequestExecutor _requestExecutor;
   final ApiRuleStrategy _apiStrategy;
@@ -63,12 +67,31 @@ class RuleEngine {
   final bool _logFailures;
   final GrpcCaller _grpcCaller;
   final ProtoSchema Function(ApiGrpcConfig config) _schemaLoader;
+  final LanercRuleEngine _lanercEngine;
 
   Future<RuleSearchTrace> search(
     RuleExecutionConfig config,
     String keyword, {
     CancelToken? cancelToken,
   }) async {
+    if (config.lanercConfig?.enabled == true) {
+      try {
+        return await _lanercEngine.search(
+          config,
+          keyword,
+          cancelToken: cancelToken,
+        );
+      } on NoResultException {
+        rethrow;
+      } on CaptchaRequiredException {
+        rethrow;
+      } on SearchErrorException {
+        rethrow;
+      } catch (error, stackTrace) {
+        _logFailure(config, 'Lanerc search', error, stackTrace);
+        throw SearchErrorException(config.pluginName, cause: error);
+      }
+    }
     late final PreparedRuleRequest request;
     try {
       request = config.searchMode == RuleMode.api
@@ -175,6 +198,20 @@ class RuleEngine {
     String source, {
     CancelToken? cancelToken,
   }) async {
+    if (config.lanercConfig?.enabled == true) {
+      try {
+        return await _lanercEngine.queryChapters(
+          config,
+          source,
+          cancelToken: cancelToken,
+        );
+      } on ChapterErrorException {
+        rethrow;
+      } catch (error, stackTrace) {
+        _logFailure(config, 'Lanerc chapters', error, stackTrace);
+        throw ChapterErrorException(config.pluginName, cause: error);
+      }
+    }
     late final PreparedRuleRequest request;
     try {
       request = config.chapterMode == RuleMode.api
@@ -251,6 +288,9 @@ class RuleEngine {
     if (config.auth == null) {
       throw ApiRuleFormatException('该规则未声明登录流程');
     }
+    if (config.lanercConfig?.enabled == true) {
+      return _lanercEngine.login(config, cancelToken: cancelToken);
+    }
     final store = PluginCredentialsStore.instance;
     if (config.auth!.usesSavedToken) {
       final token = store.tokenFor(config.pluginName)?.trim();
@@ -279,6 +319,25 @@ class RuleEngine {
     Map<String, Object?> playVariables = const <String, Object?>{},
     CancelToken? cancelToken,
   }) async {
+    if (config.lanercConfig?.enabled == true) {
+      try {
+        return await _lanercEngine.resolvePlayUrl(
+          config,
+          episodeUrl,
+          playVariables: playVariables,
+          cancelToken: cancelToken,
+        );
+      } on RuleAuthRequiredException {
+        rethrow;
+      } on RuleAuthFailedException {
+        rethrow;
+      } on ChapterErrorException {
+        rethrow;
+      } catch (error, stackTrace) {
+        _logFailure(config, 'Lanerc play response', error, stackTrace);
+        throw ChapterErrorException(config.pluginName, cause: error);
+      }
+    }
     final play = config.play;
     if (play == null) {
       throw ChapterErrorException(config.pluginName);
@@ -329,6 +388,53 @@ class RuleEngine {
       _logFailure(config, 'play response parsing', error, stackTrace);
       throw ChapterErrorException(config.pluginName, cause: error);
     }
+  }
+
+  Future<List<DanmakuEntry>> fetchLanercDanmaku(
+    RuleExecutionConfig config, {
+    required String contentId,
+    required int episode,
+    CancelToken? cancelToken,
+  }) {
+    if (config.lanercConfig?.enabled != true) {
+      throw const ApiRuleFormatException('该规则未启用 Lanerc 专用适配');
+    }
+    return _lanercEngine.fetchDanmaku(
+      config,
+      contentId: contentId,
+      episode: episode,
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<LanercGuestChallenge> requestLanercGuestChallenge(
+    RuleExecutionConfig config, {
+    CancelToken? cancelToken,
+  }) {
+    if (config.lanercConfig?.enabled != true) {
+      throw const ApiRuleFormatException('该规则未启用 Lanerc 专用适配');
+    }
+    return _lanercEngine.requestGuestChallenge(
+      config,
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<int> submitLanercGuestChallenge(
+    RuleExecutionConfig config, {
+    required String challengeId,
+    required int selected,
+    CancelToken? cancelToken,
+  }) {
+    if (config.lanercConfig?.enabled != true) {
+      throw const ApiRuleFormatException('该规则未启用 Lanerc 专用适配');
+    }
+    return _lanercEngine.submitGuestChallenge(
+      config,
+      challengeId: challengeId,
+      selected: selected,
+      cancelToken: cancelToken,
+    );
   }
 
   /// Exchanges the local account via the rule's protobuf login request. The
