@@ -103,10 +103,10 @@ GitCode 只镜像官方仓库，个人仓库在该选项下回退到 gh-proxy。
 | 平台 | 安装包 | 使用方式 |
 |---|---|---|
 | Android | **arm64-v8a APK** | 下载后安装；不提供其他 Android 架构的发布包 |
-| Windows x64 | **MSIX / ZIP** | MSIX 安装使用；ZIP 需完整解压后运行 `KazumiPlus.exe`，保留同目录的依赖与资源 |
+| Windows x64 | **EXE / ZIP** | EXE 安装使用；ZIP 需完整解压后运行 `KazumiPlus.exe`，保留同目录的依赖与资源 |
 
 **设置 → 关于 → 检查更新** 读取本仓库的最新 Release，可下载安装包。
-Android 会调用系统安装器，Windows MSIX 会打开安装包；ZIP 需退出应用后手动解压替换。
+Android 会调用系统安装器，EXE 安装器没有代码签名证书，因此 Windows SmartScreen 可能提示未知发布者；不影响安装。；ZIP 需退出应用后手动解压替换。
 其他平台保留上游的构建配置，需自行构建，兼容性以实际构建与运行结果为准。
 
 Linux 用户如需应用图标和系统托盘，请安装自行构建的 `.deb` 包。`.tar.gz` 仅供二次打包，直接解压运行可能缺少图标和托盘功能。
