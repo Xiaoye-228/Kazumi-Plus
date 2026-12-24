@@ -8,7 +8,7 @@
 <img src="https://img.shields.io/badge/Dart-00B4AB?style=for-the-badge&logo=Dart&logoColor=white"></img>
 <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge"></img>
 
-<p>基于 <a href="https://github.com/Predidit/Kazumi">Predidit/Kazumi</a> 的个人魔改版番剧采集与在线观看程序。</p>
+<p>基于 <a href="https://github.com/AzlmZ-del/Kazumi-Plus">AzlmZ-del/Kazumi-Plus</a> 的个人ai魔改版番剧采集与在线观看程序。</p>
 </div>
 
 > **这不是官方项目。** 与上游作者、官方仓库无关，也**没有向上游提 PR 的打算**。
@@ -18,10 +18,10 @@
 
 ## 这是什么
 
-上游 [Kazumi](https://github.com/Predidit/Kazumi) 是使用 Flutter 开发的番剧采集与在线观看程序，
+上游 [Predidit/Kazumi](https://github.com/Predidit/Kazumi/) 是使用 Flutter 开发的番剧采集与在线观看程序，
 支持基于 XPath 的网页规则和基于 JSON API 的规则，以及播放器、弹幕、Anime4K 超分、追番、
 时间表、下载、跨设备同步、DLNA 投屏和 Syncplay 一起看等功能。
-这个仓库在上游基础根据个人需求增加了“某神秘蓝粉色客户端”的规则适配。
+这个仓库在上游基础根据个人需求增加了Lanerc的规则适配。
 
 应用显示名是 **Kazumi Plus**。Android 的 `applicationId` 为 `com.patch.kazumi`，
 与官方版 `com.predidit.kazumi` 不冲突，**Android 上可以与官方版同时安装**。
@@ -106,14 +106,8 @@ GitCode 只镜像官方仓库，个人仓库在该选项下回退到 gh-proxy。
 | Windows x64 | **EXE / ZIP** | EXE 安装使用；ZIP 需完整解压后运行 `KazumiPlus.exe`，保留同目录的依赖与资源 |
 
 **设置 → 关于 → 检查更新** 读取本仓库的最新 Release，可下载安装包。
-Android 会调用系统安装器，EXE 安装器没有代码签名证书，因此 Windows SmartScreen 可能提示未知发布者；不影响安装。；ZIP 需退出应用后手动解压替换。
+Android 会调用系统安装器，EXE 安装器没有代码签名证书，因此 Windows SmartScreen 可能提示未知发布者，不影响安装。；ZIP 需退出应用后手动解压替换。
 其他平台保留上游的构建配置，需自行构建，兼容性以实际构建与运行结果为准。
-
-Linux 用户如需应用图标和系统托盘，请安装自行构建的 `.deb` 包。`.tar.gz` 仅供二次打包，直接解压运行可能缺少图标和托盘功能。
-
-> Android 覆盖升级需要包名、签名一致，且版本码不低于已安装版本。
-> 早期 debug 签名或使用不同密钥的自编译包，无法直接覆盖发布包，可能出现
-> `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。需要卸载时，请先备份数据。
 
 ## 构建
 
