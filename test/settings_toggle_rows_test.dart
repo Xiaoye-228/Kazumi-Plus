@@ -156,4 +156,66 @@ void main() {
     await verifyToggle(tester, const BangumiSyncPage(), '同步结果提示',
         SettingsKeys.bangumiImmediateSyncToastEnable, '同步偏好');
   });
+
+  testWidgets('WebDAV sync preference card saves each conflict policy',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      await GStorage.putSetting(SettingsKeys.webDavSyncPriority, 2);
+      await GStorage.putSetting(SettingsKeys.webDavSyncResultToastEnable, true);
+    });
+    addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
+    await tester.pumpWidget(
+      MaterialApp(home: WebDavSyncPage(danmakuShieldSync: shieldSync)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('同步偏好'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('以本机为准'), findsOneWidget);
+    expect(find.text('以云端为准'), findsOneWidget);
+    expect(find.text('保留最近更新'), findsOneWidget);
+    expect(
+      find.text('同一对象发生冲突时采用以下规则；仅一边存在的记录仍会合并。用户凭据不受此偏好影响。'),
+      findsOneWidget,
+    );
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('以本机为准'));
+      await Hive.box<dynamic>('setting').flush();
+      await pumpEventQueue();
+    });
+    await tester.pumpAndSettle();
+    expect(GStorage.getSetting(SettingsKeys.webDavSyncPriority), 0);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('以云端为准'));
+      await Hive.box<dynamic>('setting').flush();
+      await pumpEventQueue();
+    });
+    await tester.pumpAndSettle();
+    expect(GStorage.getSetting(SettingsKeys.webDavSyncPriority), 1);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('保留最近更新'));
+      await Hive.box<dynamic>('setting').flush();
+      await pumpEventQueue();
+    });
+    await tester.pumpAndSettle();
+    expect(GStorage.getSetting(SettingsKeys.webDavSyncPriority), 2);
+  });
+
+  testWidgets('WebDAV sync result prompt row and switch toggle both ways',
+      (tester) async {
+    await verifyToggle(
+      tester,
+      WebDavSyncPage(danmakuShieldSync: shieldSync),
+      '同步结果提示',
+      SettingsKeys.webDavSyncResultToastEnable,
+      '同步偏好',
+    );
+  });
 }

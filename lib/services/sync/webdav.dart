@@ -11,6 +11,7 @@ import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
 import 'package:kazumi/services/sync/webdav_remote_file_commit.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 import 'package:kazumi/services/security/credential_cipher.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
 import 'package:kazumi/utils/async_single_flight.dart';
@@ -484,7 +485,14 @@ class WebDav {
       throw Exception('WebDav: get collectibles from file failed');
     }
     if (remoteChanges.isNotEmpty || remoteCollectibles.isNotEmpty) {
-      await GStorage.patchCollectibles(remoteCollectibles, remoteChanges);
+      final priority = WebDavSyncPriority.fromValue(
+        GStorage.getSetting(SettingsKeys.webDavSyncPriority),
+      );
+      await GStorage.patchCollectibles(
+        remoteCollectibles,
+        remoteChanges,
+        priority: priority,
+      );
     }
     await _updateBox('collectibles');
     if (GStorage.collectChanges.isNotEmpty) {
@@ -495,6 +503,9 @@ class WebDav {
   Future<void> _syncHistory() async {
     await _ensureHistoryStorage();
     final historySync = HistorySyncService();
+    final priority = WebDavSyncPriority.fromValue(
+      GStorage.getSetting(SettingsKeys.webDavSyncPriority),
+    );
     final deviceId = await historySync.getDeviceId();
     final runDirectory = await _createHistorySyncRunDirectory();
 
@@ -524,27 +535,42 @@ class WebDav {
       final localBatch = await historySync.prepareLocalLogs(
         runDirectory: runDirectory,
         forceCheckpoint:
-            snapshotInitialized != true ||
-            snapshotReadResult.needsRepair ||
-            downloads.currentDeviceLogOversized ||
-            importedLegacyHistory,
+          snapshotInitialized != true ||
+          snapshotReadResult.needsRepair ||
+          downloads.currentDeviceLogOversized ||
+          importedLegacyHistory ||
+          priority != WebDavSyncPriority.timeFirst,
       );
+      final localStateEvents = await historySync.buildLocalStateEvents();
       final mergedRemoteSnapshot = await _mergeRemoteHistoryEventFiles(
         historySync: historySync,
         snapshot: remoteSnapshot,
         eventFiles: downloads.eventFiles,
       );
+      final localSnapshot = priority == WebDavSyncPriority.timeFirst
+          ? null
+          : await historySync.mergeEventFiles(
+              snapshot: HistorySyncSnapshot.empty(),
+              eventFiles: localBatch.files,
+              inMemoryEvents: localStateEvents,
+              tolerateMalformedLines: true,
+            );
       // Salvage interrupted local writes; reject malformed remote files as a whole.
       final mergedFromFiles = await historySync.mergeEventFiles(
         snapshot: mergedRemoteSnapshot,
         eventFiles: localBatch.files,
-        inMemoryEvents: await historySync.buildLocalStateEvents(),
+        inMemoryEvents: localStateEvents,
         tolerateMalformedLines: true,
       );
 
-      final mergedSnapshot = await historySync.reconcileAndApplySnapshot(
-        mergedFromFiles,
-      );
+      final mergedSnapshot = localSnapshot == null
+          ? await historySync.reconcileAndApplySnapshot(mergedFromFiles)
+          : await historySync.applyPreferredSnapshot(
+              baseline: mergedFromFiles,
+              local: localSnapshot,
+              remote: mergedRemoteSnapshot,
+              priority: priority,
+            );
 
       if (localBatch.shouldCheckpoint) {
         final snapshotFile = File(

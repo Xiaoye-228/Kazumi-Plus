@@ -3,6 +3,7 @@ import 'package:kazumi/modules/bangumi/sync_priority.dart';
 import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_type_mapper.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 
 class CollectiblesMergeResult {
   const CollectiblesMergeResult({
@@ -60,6 +61,8 @@ class CollectSyncMerger {
     required List<CollectedBangumiChange> localChanges,
     required List<CollectedBangumi> remoteCollectibles,
     required List<CollectedBangumiChange> remoteChanges,
+    WebDavSyncPriority priority = WebDavSyncPriority.timeFirst,
+    int? nowSeconds,
   }) {
     final mergedCollectibles = remoteCollectibles
         .map(_copyCollectible)
@@ -122,11 +125,98 @@ class CollectSyncMerger {
       }
     }
 
-    return CollectiblesMergeResult(
+    final result = CollectiblesMergeResult(
       collectibles: mergedCollectibles,
       changes: mergedChanges.values.toList()
         ..sort(CollectedBangumiChange.compare),
     );
+    if (priority == WebDavSyncPriority.timeFirst) return result;
+
+    final localById = {
+      for (final collectible in localCollectibles)
+        collectible.bangumiItem.id: collectible,
+    };
+    final remoteById = {
+      for (final collectible in remoteCollectibles)
+        collectible.bangumiItem.id: collectible,
+    };
+    final localLatest = _latestByBangumi(localChanges);
+    final ids = {...localById.keys, ...remoteById.keys, ...localLatest.keys, ...remoteLatest.keys};
+
+    var timestamp = (nowSeconds ??
+            DateTime.now().millisecondsSinceEpoch ~/ 1000);
+    for (final change in result.changes) {
+      if (timestamp <= change.timestamp) timestamp = change.timestamp + 1;
+    }
+    var sequence = result.changes.fold<int>(
+      0,
+      (largest, change) => change.id > largest ? change.id : largest,
+    );
+    final newChanges = <CollectedBangumiChange>[];
+    final collectibles = [...result.collectibles];
+
+    for (final id in ids) {
+      final local = localById[id];
+      final remote = remoteById[id];
+      final bool localDeleted =
+          local == null && localLatest[id]?.action == 3;
+      final bool remoteDeleted =
+          remote == null && remoteLatest[id]?.action == 3;
+      final bool localKnown = local != null || localDeleted;
+      final bool remoteKnown = remote != null || remoteDeleted;
+      if (!localKnown || !remoteKnown) continue;
+
+      if (local == null && remote == null) continue;
+      if (local != null && remote != null && local.type == remote.type) {
+        continue;
+      }
+
+      final preferLocal = priority == WebDavSyncPriority.localFirst;
+      final preferred = preferLocal ? local : remote;
+      final int? preferredType = preferred?.type;
+      final index = collectibles.indexWhere(
+        (item) => item.bangumiItem.id == id,
+      );
+      final currentType = index < 0 ? null : collectibles[index].type;
+      if (preferredType == currentType) continue;
+
+      if (preferred == null) {
+        if (index >= 0) collectibles.removeAt(index);
+      } else if (index >= 0) {
+        collectibles[index] = _copyCollectible(preferred);
+      } else {
+        collectibles.add(_copyCollectible(preferred));
+      }
+
+      newChanges.add(CollectedBangumiChange(
+        ++sequence,
+        id,
+        preferred == null ? 3 : (currentType == null ? 1 : 2),
+        preferred?.type ?? 5,
+        timestamp,
+        eventId: CollectedBangumiChange.generateEventId(),
+      ));
+    }
+
+    return CollectiblesMergeResult(
+      collectibles: collectibles,
+      changes: [...result.changes, ...newChanges]
+        ..sort(CollectedBangumiChange.compare),
+    );
+  }
+
+  static Map<int, CollectedBangumiChange> _latestByBangumi(
+    Iterable<CollectedBangumiChange> changes,
+  ) {
+    final latest = <int, CollectedBangumiChange>{};
+    for (final change in changes) {
+      final previous = latest[change.bangumiID];
+      if (previous == null ||
+          CollectedBangumiChange.compare(change, previous) > 0) {
+        latest[change.bangumiID] = change;
+      }
+    }
+    return latest;
   }
 
   static BangumiCollectiblesMergePlan planBangumi({

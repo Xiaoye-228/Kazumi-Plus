@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:kazumi/modules/danmaku/danmaku_shield_rule.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 
 /// 删除用墓碑记录保留，避免离线设备把已删规则又同步回来。
 class DanmakuShieldSyncEntry {
@@ -77,6 +79,43 @@ class DanmakuShieldSyncState {
 
   DanmakuShieldSyncState merge(DanmakuShieldSyncState other) =>
       DanmakuShieldSyncState([...entries.values, ...other.entries.values]);
+
+  /// 按 WebDAV 同步偏好裁决同一关键词在两端的不同状态。
+  ///
+  /// 仅当本地与云端都有该规则且状态不同时才使用偏好；单边存在的规则
+  /// 通过常规 [merge] 保留。选择本机时给结果打上新的时间戳，确保选择
+  /// 不会被云端旧版本在下一次同步时翻回去。
+  DanmakuShieldSyncState mergeWithPriority(
+    DanmakuShieldSyncState remote, {
+    required WebDavSyncPriority priority,
+    required String localDeviceId,
+    int? nowMs,
+  }) {
+    if (priority == WebDavSyncPriority.timeFirst) return merge(remote);
+
+    final merged = Map<String, DanmakuShieldSyncEntry>.of(
+      merge(remote).entries,
+    );
+    final preferred = priority == WebDavSyncPriority.localFirst ? this : remote;
+    final other = priority == WebDavSyncPriority.localFirst ? remote : this;
+    var timestamp = math.max(
+      nowMs ?? DateTime.now().millisecondsSinceEpoch,
+      math.max(latestTimestamp, remote.latestTimestamp) + 1,
+    );
+    for (final winner in preferred.entries.values) {
+      final opposite = other.entries[winner.rule];
+      if (opposite == null || opposite.deleted == winner.deleted) continue;
+      merged[winner.rule] = priority == WebDavSyncPriority.localFirst
+          ? DanmakuShieldSyncEntry(
+              rule: winner.rule,
+              updatedAt: ++timestamp,
+              deviceId: localDeviceId,
+              deleted: winner.deleted,
+            )
+          : winner;
+    }
+    return DanmakuShieldSyncState(merged.values);
+  }
 
   String encode() {
     final sorted = entries.values.toList()

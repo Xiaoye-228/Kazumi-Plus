@@ -759,6 +759,124 @@ class HistorySyncMerger {
   HistorySyncMerger._();
 }
 
+/// 在正常的按时间合并结果上，以某一端的快照覆盖同对象冲突。
+///
+/// 只处理明确存在于该端的记录/墓碑；另一端独有的数据仍会保留。获胜内容
+/// 使用新的逻辑版本写回，保证本机或云端选择不会被其他设备的旧时间戳
+/// 在下次同步时立刻翻回去，而显示用的观看时间与进度时间保持原值。
+class HistorySyncPriorityMerger {
+  static HistorySyncSnapshot overlayPreferred({
+    required HistorySyncSnapshot baseline,
+    required HistorySyncSnapshot preferred,
+  }) {
+    final histories = <String, History>{
+      for (final history in baseline.histories) history.key: _copyHistory(history),
+    };
+    final itemVersions = Map<String, String>.of(baseline.itemVersions);
+    final progressVersions = <String, Map<int, String>>{
+      for (final entry in baseline.progressVersions.entries)
+        entry.key: Map<int, String>.of(entry.value),
+    };
+    final deletedVersions = Map<String, String>.of(baseline.deletedVersions);
+
+    var highTimestamp = DateTime.now().millisecondsSinceEpoch;
+    void considerTimestamp(int value) {
+      if (value > highTimestamp) highTimestamp = value;
+    }
+
+    void considerVersions(Iterable<String> versions) {
+      for (final version in versions) {
+        final timestamp = int.tryParse(version.split('|').first);
+        if (timestamp != null) considerTimestamp(timestamp);
+      }
+    }
+
+    for (final snapshot in [baseline, preferred]) {
+      for (final history in snapshot.histories) {
+        considerTimestamp(history.lastWatchTime.millisecondsSinceEpoch);
+        for (final progress in history.progresses.values) {
+          considerTimestamp(progress.updatedAtMs);
+        }
+      }
+      considerVersions(snapshot.itemVersions.values);
+      for (final versions in snapshot.progressVersions.values) {
+        considerVersions(versions.values);
+      }
+      considerVersions(snapshot.deletedVersions.values);
+    }
+    final preferredVersion = HistorySyncVersion.of(
+      updatedAt: highTimestamp + 1,
+      eventId: 'webdav-priority',
+    );
+
+    for (final key in preferred.deletedVersions.keys) {
+      histories.remove(key);
+      itemVersions.remove(key);
+      progressVersions.remove(key);
+      deletedVersions[key] = preferredVersion;
+    }
+
+    for (final preferredHistory in preferred.histories) {
+      final key = preferredHistory.key;
+      final history = _copyHistory(preferredHistory);
+      final baselineHistory = histories[key];
+      if (baselineHistory != null) {
+        for (final progress in baselineHistory.progresses.entries) {
+          history.progresses.putIfAbsent(
+            progress.key,
+            () => _copyProgress(progress.value),
+          );
+        }
+      }
+      histories[key] = history;
+      deletedVersions.remove(key);
+      if (preferred.itemVersions.containsKey(key)) {
+        itemVersions[key] = preferredVersion;
+      } else {
+        itemVersions.remove(key);
+      }
+      final targetVersions = progressVersions.putIfAbsent(key, () => {});
+      for (final episode in preferredHistory.progresses.keys) {
+        targetVersions[episode] = preferredVersion;
+      }
+    }
+
+    return HistorySyncSnapshot(
+      generatedAt: DateTime.now().millisecondsSinceEpoch,
+      histories: histories.values.toList(growable: false),
+      itemVersions: itemVersions,
+      progressVersions: progressVersions,
+      deletedVersions: deletedVersions,
+      clearVersion: baseline.clearVersion,
+    );
+  }
+
+  static History _copyHistory(History history) {
+    return History(
+      history.bangumiItem,
+      history.lastWatchEpisode,
+      history.adapterName,
+      history.lastWatchTime,
+      history.lastSrc,
+      history.lastWatchEpisodeName,
+      entryKind: HistoryEntryKind.normalize(history.entryKind),
+      episodePageUrl: history.episodePageUrl,
+    )..progresses = {
+        for (final progress in history.progresses.entries)
+          progress.key: _copyProgress(progress.value),
+      };
+  }
+
+  static Progress _copyProgress(Progress progress) {
+    return Progress(
+      progress.episode,
+      progress.road,
+      progress.progress.inMilliseconds,
+      updatedAtMs: progress.updatedAtMs,
+    );
+  }
+}
+
 /// Incrementally reduces history events without retaining the full stream.
 ///
 /// Only the latest last-write-wins event for each progress slot, watch state,

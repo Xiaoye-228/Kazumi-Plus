@@ -28,6 +28,8 @@ class EpisodeSelectionPanel extends StatefulWidget {
     required this.downloads,
     this.onDownload,
     this.isOffline = false,
+    this.sourceName,
+    this.onSelectSource,
   });
 
   final String title;
@@ -36,6 +38,10 @@ class EpisodeSelectionPanel extends StatefulWidget {
   final int selectedEpisode;
   final void Function(int episode, int road) onEpisodeSelected;
   final ValueChanged<int>? onDownload;
+  final VoidCallback? onSelectSource;
+
+  /// 当前在线播放使用的规则名；离线播放时不显示来源入口。
+  final String? sourceName;
 
   /// Keyed by [episodeUrlKey].
   final Map<String, DownloadEpisode> downloads;
@@ -275,6 +281,9 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
     final bounds = ranges.boundsOf(_selectedRangeIndex);
     final typicalUnits = _typicalLabelUnits(road);
     final viewMode = _effectiveViewMode();
+    final showSourceSelector =
+        !widget.isOffline && widget.onSelectSource != null;
+    final sourceName = widget.sourceName?.trim() ?? '';
 
     return ColoredBox(
       color: colors.surface,
@@ -322,9 +331,25 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
                               ),
                             ),
                           ),
-                          if (widget.roads.length > 1) ...[
+                          if (showSourceSelector) ...[
                             const SizedBox(height: 12),
                             SplitListSelectorCard(
+                              key: const ValueKey('episode-source-selector'),
+                              leading: const Icon(Icons.swap_horiz_rounded),
+                              title:
+                                  sourceName.isEmpty ? '播放来源' : sourceName,
+                              titleMaxLines: 1,
+                              subtitle: '播放来源 · 点击切换',
+                              semanticsLabel: sourceName.isEmpty
+                                  ? '切换播放来源'
+                                  : '切换播放来源，当前 $sourceName',
+                              onTap: widget.onSelectSource!,
+                            ),
+                          ],
+                          if (widget.roads.length > 1) ...[
+                            SizedBox(height: showSourceSelector ? 8 : 12),
+                            SplitListSelectorCard(
+                              key: const ValueKey('episode-road-selector'),
                               leading: const Icon(Icons.alt_route_rounded),
                               title: _roadName(_visibleRoad),
                               titleMaxLines: 1,

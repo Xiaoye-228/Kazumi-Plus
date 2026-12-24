@@ -3,20 +3,25 @@ import 'dart:async';
 import 'package:canvas_danmaku/models/danmaku_content_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:flutter_modular/flutter_modular.dart';
 import 'package:mobx/mobx.dart' as mobx;
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' as dtb;
 import 'package:kazumi/bean/dialog/adaptive_bottom_sheet.dart';
+import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/media_error_widget.dart';
 import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/navigation.dart';
+import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/download/download_episode_sheet.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
+import 'package:kazumi/pages/info/info_controller.dart';
+import 'package:kazumi/pages/info/source_sheet.dart';
 import 'package:kazumi/pages/player/episode_comments_sheet.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
 import 'package:kazumi/pages/player/player_item.dart';
@@ -27,6 +32,8 @@ import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/pages/video/video_page_layout.dart';
 import 'package:kazumi/pages/video/video_side_panel.dart';
 import 'package:kazumi/pages/video/video_system_bars.dart';
+import 'package:kazumi/plugins/plugins_controller.dart';
+import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -59,6 +66,7 @@ class _VideoPageState extends State<VideoPage>
   VideoPageController get videoPageController => widget.videoPageController;
   bool _didInitializePlayback = false;
   bool _isExiting = false;
+  bool _sourceSheetOpen = false;
   HistoryController get historyController => widget.historyController;
   DownloadController get downloadController => widget.downloadController;
   late bool playResume;
@@ -289,6 +297,47 @@ class _VideoPageState extends State<VideoPage>
         currentRoad: currentRoad,
         offset: offset,
         playerController: playerController);
+  }
+
+  /// 在播放页内重新选择播放来源，成功后直接在当前播放器切换。
+  Future<void> _openSourceSelector() async {
+    if (_sourceSheetOpen || _isExiting || videoPageController.isOfflineMode) {
+      return;
+    }
+    _sourceSheetOpen = true;
+    OnlineVideoPlaybackArgs? args;
+    try {
+      final collectController = inject<CollectController>();
+      final pluginsController = inject<PluginsController>();
+      final sourceInfoController = InfoController(collectController)
+        ..bangumiItem = videoPageController.bangumiItem;
+      args = await showAdaptiveBottomSheet<OnlineVideoPlaybackArgs>(
+        context: context,
+        maxHeightFactor: 0.88,
+        builder: (_) => SourceSheet(
+          infoController: sourceInfoController,
+          pluginsController: pluginsController,
+          collectController: collectController,
+        ),
+      );
+    } finally {
+      _sourceSheetOpen = false;
+    }
+    if (!mounted || args == null) return;
+    _closeSidePanel();
+    try {
+      await videoPageController.switchOnlineSource(
+        args: args,
+        playerController: playerController,
+      );
+    } catch (error, stackTrace) {
+      KazumiLogger().w(
+        'VideoPage: failed to switch playback source',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) KazumiDialog.showToast(message: '切换播放来源失败，请重试');
+    }
   }
 
   void _revealCurrentEpisode() {
@@ -546,6 +595,11 @@ class _VideoPageState extends State<VideoPage>
           selectedEpisode: videoPageController.selectedEpisode.episode,
           downloads: downloads,
           isOffline: videoPageController.isOfflineMode,
+          sourceName: videoPageController.isOfflineMode
+              ? null
+              : videoPageController.currentPlugin.name,
+          onSelectSource:
+              videoPageController.isOfflineMode ? null : _openSourceSelector,
           onEpisodeSelected: (episode, road) {
             if (episode == videoPageController.selectedEpisode.episode &&
                 road == videoPageController.selectedEpisode.road) {

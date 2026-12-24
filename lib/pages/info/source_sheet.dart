@@ -23,6 +23,8 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/captcha_verification_service.dart';
 import 'package:kazumi/services/plugin/plugin_search_service.dart';
+import 'package:kazumi/services/plugin/rule_playback_preferences.dart';
+import 'package:kazumi/services/plugin/rule_playback_service.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
 import 'package:kazumi/utils/device.dart';
@@ -34,17 +36,27 @@ part 'source_captcha_flow.dart';
 part 'source_sheet_view.dart';
 
 class SourceSheet extends StatefulWidget {
-  const SourceSheet({super.key, required this.infoController});
+  const SourceSheet({
+    super.key,
+    required this.infoController,
+    this.pluginsController,
+    this.collectController,
+  });
 
   final InfoController infoController;
+
+  /// 播放页复用本面板时可直接传入；未传入时维持原先的注入方式。
+  final PluginsController? pluginsController;
+  final CollectController? collectController;
 
   @override
   State<SourceSheet> createState() => _SourceSheetState();
 }
 
 class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
-  final CollectController _collectController = inject<CollectController>();
-  final PluginsController _pluginsController = inject<PluginsController>();
+  late final CollectController _collectController;
+  late final PluginsController _pluginsController;
+  late final RulePlaybackService _playbackService;
   final Map<String, String> _sourceKeywords = {};
 
   late final String _keyword;
@@ -54,6 +66,11 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
   @override
   void initState() {
     super.initState();
+    _collectController =
+        widget.collectController ?? inject<CollectController>();
+    _pluginsController =
+        widget.pluginsController ?? inject<PluginsController>();
+    _playbackService = RulePlaybackService(_pluginsController);
     final item = widget.infoController.bangumiItem;
     _keyword = item.nameCn.isEmpty ? item.name : item.nameCn;
     _searchService = PluginSearchService(
@@ -122,30 +139,48 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
   Future<void> _openSearchItem(String name, SearchItem searchItem) async {
     if (dialogs.isRunning) return;
     final plugin = _pluginFor(name);
+    OnlineVideoPlaybackArgs? playbackArgs;
     await dialogs.run((task) async {
       final cancelToken = RuleCancelToken();
-      final roads = await task.loading(
+      final resolution = await task.loading(
         message: '正在获取播放列表',
         barrierDismissible: isDesktop(),
         onCancel: cancelToken.cancel,
-        action: () =>
-            plugin.queryChapterRoads(searchItem.src, cancelToken: cancelToken),
+        action: () => _playbackService.resolveSelection(
+          plugin,
+          searchItem,
+          cancelToken: cancelToken,
+        ),
       );
-      if (roads.isEmpty) throw ChapterErrorException(plugin.name);
-      task.withContext((context) => context.pushNamed(
-            '/video/',
-            arguments: OnlineVideoPlaybackArgs(
-              bangumiItem: widget.infoController.bangumiItem,
-              plugin: plugin,
-              title: searchItem.name,
-              src: searchItem.src,
-              roads: roads,
-            ),
-          ));
+      playbackArgs = OnlineVideoPlaybackArgs(
+        bangumiItem: widget.infoController.bangumiItem,
+        plugin: resolution.plugin,
+        title: resolution.result.name,
+        src: resolution.result.src,
+        roads: resolution.roads,
+      );
     }, onError: (error, stackTrace) {
       KazumiLogger().w('SourceSheet: failed to query playlist', error: error);
       KazumiDialog.showToast(message: '未能获取播放列表，请重试或选择其他结果');
     });
+    final selected = playbackArgs;
+    if (selected == null) return;
+    try {
+      // 用户从来源页明确选中的结果就是这部番之后的播放选择。
+      await RulePlaybackPreferences.rememberPlayback(
+        widget.infoController.bangumiItem.id,
+        ruleName: plugin.name,
+        result: searchItem,
+      );
+    } catch (error, stackTrace) {
+      KazumiLogger().w(
+        'SourceSheet: failed to remember playback choice',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(selected);
   }
 
   void _showAliasPicker(String pluginName) {
@@ -191,6 +226,9 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
                 results: <SearchItem>[],
               ),
           };
+          final remembered = RulePlaybackPreferences.rememberedPlayback(
+            widget.infoController.bangumiItem.id,
+          );
           final seenBySource = <String, Set<String>>{};
           String? firstResultSource;
           // 响应按完成先后到达，但分组要保持规则配置的顺序。
@@ -216,6 +254,8 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
             onOpenBrowser: _openInBrowser,
             onPlay: _openSearchItem,
             onClose: () => Navigator.of(context).pop(),
+            rememberedRuleName: remembered?.ruleName,
+            rememberedResultSrc: remembered?.src,
           );
         },
       );

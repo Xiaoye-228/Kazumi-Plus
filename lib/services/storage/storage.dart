@@ -9,6 +9,7 @@ import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_sync_merger.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 import 'package:kazumi/modules/search/search_history_module.dart';
 import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
@@ -311,14 +312,16 @@ class GStorage {
 
   static Future<void> patchCollectibles(
     List<CollectedBangumi> remoteCollectibles,
-    List<CollectedBangumiChange> remoteChanges,
-  ) async {
+    List<CollectedBangumiChange> remoteChanges, {
+    WebDavSyncPriority priority = WebDavSyncPriority.timeFirst,
+  }) async {
     await _runCollectChangesWriteExclusive(() async {
       final mergeResult = CollectSyncMerger.mergeWebDav(
         localCollectibles: collectibles.values.toList(),
         localChanges: collectChanges.values.toList(),
         remoteCollectibles: remoteCollectibles,
         remoteChanges: remoteChanges,
+        priority: priority,
       );
 
       // Update local storage

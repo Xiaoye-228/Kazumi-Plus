@@ -4,6 +4,7 @@ import 'package:kazumi/bean/dialog/dialog.dart';
 import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/tonal_card.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 import 'package:kazumi/pages/settings/sync/local_backup_cards.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/pages/settings/sync/webdav_server_card.dart';
@@ -41,6 +42,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
 
   /// Whether the WebDAV card is expanded, revealing its content and sync buttons.
   bool _expanded = false;
+  bool _prefsExpanded = false;
 
   /// Controller for the `ExpansionTile`, so the switch can expand/collapse it.
   final ExpansibleController _enableController = ExpansibleController();
@@ -99,10 +101,13 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
     return _runAction(
       busyKey: busyKey,
       action: () async {
-        KazumiDialog.showToast(message: startMessage);
+        final showResult = GStorage.getSetting(
+          SettingsKeys.webDavSyncResultToastEnable,
+        );
+        if (showResult) KazumiDialog.showToast(message: startMessage);
         try {
           await action();
-          KazumiDialog.showToast(message: successMessage);
+          if (showResult) KazumiDialog.showToast(message: successMessage);
         } catch (e) {
           KazumiLogger().w('WebDAV settings operation failed', error: e);
           KazumiDialog.showToast(message: '未能完成，请检查网络或服务器配置后重试。');
@@ -217,6 +222,12 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
     );
     final url = GStorage.getSetting(SettingsKeys.webDavURL).trim();
     final configured = url.isNotEmpty;
+    final priority = WebDavSyncPriority.fromValue(
+      GStorage.getSetting(SettingsKeys.webDavSyncPriority),
+    );
+    final showResult = GStorage.getSetting(
+      SettingsKeys.webDavSyncResultToastEnable,
+    );
     return PopScope(
       canPop: !_busy,
       child: SettingsDetailScaffold(
@@ -241,6 +252,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
             ),
             if (_message != null)
               SyncFeedback(message: _message!, error: _failed, busy: _busy),
+            _syncPreferenceCard(priority: priority, showResult: showResult),
             LocalBackupDirectoryCard(
               onDirectoryChanged: _onLocalBackupDirectoryChanged,
             ),
@@ -254,6 +266,95 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Mirrors the Bangumi sync preference card: three conflict policies and
+  /// the feedback switch, using the same Material 3 card typography and rows.
+  Widget _syncPreferenceCard({
+    required WebDavSyncPriority priority,
+    required bool showResult,
+  }) {
+    final theme = Theme.of(context);
+    return TonalCard(
+      elevation: kSyncCardElevation,
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: const Icon(Icons.tune_rounded),
+        title: const SyncCardTitle('同步偏好'),
+        subtitle: SyncCardSubtitle('状态冲突时：${priority.label}'),
+        trailing: SyncExpandChevron(expanded: _prefsExpanded),
+        onExpansionChanged: (value) =>
+            setState(() => _prefsExpanded = value),
+        minTileHeight: kSyncCardTileHeight,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        children: [
+          const Divider(height: 1, indent: 16, endIndent: 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              '同一对象发生冲突时采用以下规则；仅一边存在的记录仍会合并。'
+              '用户凭据不受此偏好影响。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          RadioGroup<WebDavSyncPriority>(
+            groupValue: priority,
+            onChanged: (value) async {
+              if (value == null || _busy) return;
+              await GStorage.putSetting(
+                SettingsKeys.webDavSyncPriority,
+                value.value,
+              );
+              if (mounted) setState(() {});
+            },
+            child: Column(
+              children: [
+                for (final option in WebDavSyncPriority.values)
+                  RadioListTile<WebDavSyncPriority>(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    value: option,
+                    enabled: !_busy,
+                    title: Text(
+                      option.label,
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    subtitle: Text(
+                      switch (option) {
+                        WebDavSyncPriority.localFirst =>
+                          '冲突时用本机状态覆盖云端',
+                        WebDavSyncPriority.cloudFirst =>
+                          '冲突时用云端状态覆盖本机',
+                        WebDavSyncPriority.timeFirst =>
+                          '按修改时间合并，较新的优先',
+                      },
+                      style: syncSwitchSubtitleStyle(context),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, indent: 16, endIndent: 16),
+          SettingsTile.switchTile(
+            title: const Text('同步结果提示'),
+            description: const Text('手动同步时显示开始与成功提示'),
+            enabled: !_busy,
+            initialValue: showResult,
+            onToggle: (value) async {
+              await GStorage.putSetting(
+                SettingsKeys.webDavSyncResultToastEnable,
+                value ?? !showResult,
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
       ),
     );
   }

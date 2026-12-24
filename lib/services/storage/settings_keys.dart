@@ -274,6 +274,18 @@ class SettingsKeys {
     '',
     group: SettingGroup.proxy,
   );
+  // 规则管理里选中的默认播放规则；空字符串表示未设置。
+  static const defaultRuleName = SettingKey<String>(
+    'defaultRuleName',
+    '',
+    group: SettingGroup.misc,
+  );
+  // 按番剧 ID 保存的播放选择（规则名、搜索结果名称与 src），JSON 对象。
+  static const rulePlaybackMemory = SettingKey<String>(
+    'rulePlaybackMemory',
+    '',
+    group: SettingGroup.misc,
+  );
   static const enableBangumiProxy = SettingKey<bool>(
     _SettingBoxKey.enableBangumiProxy,
     true,
@@ -351,6 +363,18 @@ class SettingsKeys {
   static const webDavEnableCredentials = SettingKey<bool>(
     'webDavEnableCredentials',
     false,
+    group: SettingGroup.webdav,
+  );
+  // 0 = local first, 1 = cloud first, 2 = latest wins (current behavior).
+  static const webDavSyncPriority = SettingKey<int>(
+    'webDavSyncPriority',
+    2,
+    group: SettingGroup.webdav,
+  );
+  // Whether manual WebDAV sync actions show their start/success messages.
+  static const webDavSyncResultToastEnable = SettingKey<bool>(
+    'webDavSyncResultToastEnable',
+    true,
     group: SettingGroup.webdav,
   );
 
@@ -820,6 +844,8 @@ class SettingsKeys {
     displayMode,
     enableGitProxy,
     ruleRepositories,
+    defaultRuleName,
+    rulePlaybackMemory,
     enableBangumiProxy,
     imageAcceleration,
     imageQuality,
@@ -834,6 +860,8 @@ class SettingsKeys {
     webDavEnableCollect,
     webDavEnableDanmakuShield,
     webDavEnableCredentials,
+    webDavSyncPriority,
+    webDavSyncResultToastEnable,
     danmakuShieldSyncDeviceId,
     danmakuShieldSyncState,
     danmakuShieldSyncCorruptState,

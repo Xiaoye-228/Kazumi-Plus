@@ -12,8 +12,10 @@ import 'package:kazumi/plugins/api_rule_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
+import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/api_rule_engine.dart';
 import 'package:kazumi/services/plugin/plugin_credentials_store.dart';
+import 'package:kazumi/services/plugin/rule_playback_preferences.dart';
 
 abstract final class _RuleEditorText {
   static const pageTitle = '规则编辑器';
@@ -681,6 +683,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     if (_saving) return;
     final editedPlugin = _tryBuildEditedPlugin();
     if (editedPlugin == null) return;
+    final previousName = widget.plugin.name;
     setState(() {
       _saving = true;
       _editorError = null;
@@ -701,6 +704,20 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
         );
       }
       await pluginsController.updatePlugin(editedPlugin);
+      if (previousName.isNotEmpty && previousName != editedPlugin.name) {
+        try {
+          await RulePlaybackPreferences.renameRuleReferences(
+            previousName,
+            editedPlugin.name,
+          );
+        } catch (error, stackTrace) {
+          KazumiLogger().w(
+            'PluginEditorPage: failed to migrate rule playback references',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }
       if (mounted) context.pop();
     } catch (error) {
       _showEditorError(error);

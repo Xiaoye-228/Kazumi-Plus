@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:kazumi/modules/danmaku/danmaku_shield_rule.dart';
 import 'package:kazumi/modules/danmaku/danmaku_shield_sync.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
@@ -106,7 +107,14 @@ class DanmakuShieldRepository implements IDanmakuShieldRepository {
   Future<DanmakuShieldSyncState> mergeSyncState(
           DanmakuShieldSyncState remote) =>
       _writes.run(() async {
-        final merged = (await _read()).merge(remote);
+        final priority = WebDavSyncPriority.fromValue(
+          GStorage.getSetting(SettingsKeys.webDavSyncPriority),
+        );
+        final merged = (await _read()).mergeWithPriority(
+          remote,
+          priority: priority,
+          localDeviceId: await _getDeviceId(),
+        );
         await _save(merged, DanmakuShieldChange.restore);
         return merged;
       });

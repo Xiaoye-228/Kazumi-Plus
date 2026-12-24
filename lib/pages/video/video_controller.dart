@@ -16,6 +16,7 @@ import 'package:kazumi/services/video_source/video_source_format.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:mobx/mobx.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/plugin/rule_playback_policy.dart';
 import 'package:kazumi/modules/bangumi/episode_item.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/comments/comment_response.dart';
@@ -192,6 +193,36 @@ abstract class _VideoPageController with Store implements Disposable {
           downloadedEpisodes: args.downloadedEpisodes,
         );
     }
+  }
+
+  /// 在不退出当前播放页的情况下切换到另一条规则的播放结果。
+  ///
+  /// 保持当前集数（若有线路包含这一集），否则从新来源的第一集开始。先替换
+  /// 路由上下文，再走统一的 [changeEpisode]：它会让旧播放请求失效、停止旧媒体
+  /// 并重新解析，避免旧来源的异步结果写回新来源。
+  Future<void> switchOnlineSource({
+    required OnlineVideoPlaybackArgs args,
+    required PlayerController playerController,
+  }) async {
+    if (isOfflineMode || args.roads.isEmpty) return;
+    final target = selectEpisodeAfterSourceSwitch(
+      args.roads,
+      selectedEpisode.episode,
+    );
+    bangumiItem = args.bangumiItem;
+    currentPlugin = args.plugin;
+    title = args.title;
+    src = args.src;
+    roadList
+      ..clear()
+      ..addAll(args.roads);
+    episodePinned = false;
+    await changeEpisode(
+      target.episode,
+      currentRoad: target.road,
+      offset: 0,
+      playerController: playerController,
+    );
   }
 
   @action

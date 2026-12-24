@@ -58,16 +58,20 @@ class ApiEndpoints {
   static const String personalPluginShop =
       'https://raw.githubusercontent.com/AzlmZ-del/Kazumi-Plus-Rules/main/';
 
+  /// Upstream fork this personal AI-modified build is derived from.
+  static const String upstreamForkRepo =
+      'https://github.com/AzlmZ-del/Kazumi-Plus';
+
   /// Repo hosting this build's releases.
-  static const String releasesRepo = 'https://github.com/AzlmZ-del/Kazumi-Plus';
+  static const String releasesRepo = 'https://github.com/Xiaoye-228/Kazumi-Plus';
 
   /// In-app update: read the latest release of this repo.
   static const String latestApp =
-      'https://api.github.com/repos/AzlmZ-del/Kazumi-Plus/releases/latest';
+      'https://api.github.com/repos/Xiaoye-228/Kazumi-Plus/releases/latest';
 
   /// In-app update mirror: gh-proxy forwarding of api.github.com, reachable directly in CN.
   static const String latestAppMirror =
-      'https://cdn.gh-proxy.org/https://api.github.com/repos/AzlmZ-del/Kazumi-Plus/releases/latest';
+      'https://cdn.gh-proxy.org/https://api.github.com/repos/Xiaoye-228/Kazumi-Plus/releases/latest';
 
   /// Release asset download acceleration prefix (prepend to the full URL).
   static const String releaseDownloadProxy = 'https://cdn.gh-proxy.org/';

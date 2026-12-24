@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/history/history_sync.dart';
+import 'package:kazumi/modules/sync/webdav_sync_priority.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -192,6 +193,33 @@ class HistorySyncService {
         snapshot: snapshot,
         events: buildStateEventsFromHistories(GStorage.histories.values),
       );
+      await _applySnapshotToLocal(reconciled);
+      return reconciled;
+    });
+  }
+
+  /// 在按时间合并的基线之上应用 WebDAV 的冲突偏好并落盘。
+  ///
+  /// [local] 和 [remote] 分别是本次同步开始时本机与云端的独立视图，仅用于
+  /// 裁决同对象冲突；[baseline] 已包含两端独有数据。
+  Future<HistorySyncSnapshot> applyPreferredSnapshot({
+    required HistorySyncSnapshot baseline,
+    required HistorySyncSnapshot local,
+    required HistorySyncSnapshot remote,
+    required WebDavSyncPriority priority,
+  }) {
+    return HistoryStorageCoordinator().run(() async {
+      final reconciled = priority == WebDavSyncPriority.localFirst
+          ? HistorySyncPriorityMerger.overlayPreferred(
+              baseline: baseline,
+              preferred: local,
+            )
+          : priority == WebDavSyncPriority.cloudFirst
+              ? HistorySyncPriorityMerger.overlayPreferred(
+                  baseline: baseline,
+                  preferred: remote,
+                )
+              : baseline;
       await _applySnapshotToLocal(reconciled);
       return reconciled;
     });

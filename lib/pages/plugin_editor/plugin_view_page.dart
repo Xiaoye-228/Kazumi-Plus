@@ -21,6 +21,7 @@ import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/plugin_import_parser.dart';
+import 'package:kazumi/services/plugin/rule_playback_preferences.dart';
 
 class PluginViewPage extends StatefulWidget {
   const PluginViewPage({super.key, required this.controller});
@@ -167,12 +168,48 @@ class _PluginViewPageState extends State<PluginViewPage> {
     }
     try {
       await _controller.removePlugins(names);
+      try {
+        await RulePlaybackPreferences.removeRuleReferences(names);
+      } catch (error, stackTrace) {
+        KazumiLogger().w(
+          'PluginViewPage: failed to clear rule playback references',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
       if (mounted) _leaveSelection();
       KazumiDialog.showToast(message: '已删除 ${names.length} 条规则');
     } catch (_) {
       KazumiDialog.showToast(message: '删除规则失败，请重试');
     } finally {
       if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Future<void> _toggleDefaultRule(Plugin plugin) async {
+    final current = RulePlaybackPreferences.defaultRuleName;
+    final isDefault = current != null &&
+        pluginNameKey(current) == pluginNameKey(plugin.name);
+    try {
+      if (isDefault) {
+        await RulePlaybackPreferences.clearDefaultRuleName();
+      } else {
+        await RulePlaybackPreferences.setDefaultRuleName(plugin.name);
+      }
+      if (!mounted) return;
+      setState(() {});
+      KazumiDialog.showToast(
+        message: isDefault ? '已取消默认规则' : '已将「${plugin.name}」设为默认规则',
+      );
+    } catch (error, stackTrace) {
+      KazumiLogger().w(
+        'PluginViewPage: failed to update default rule',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        KazumiDialog.showToast(message: '保存默认规则失败，请重试');
+      }
     }
   }
 
@@ -246,6 +283,11 @@ class _PluginViewPageState extends State<PluginViewPage> {
                 child: Observer(builder: (context) {
                   final colors = Theme.of(context).colorScheme;
                   final all = _controller.pluginList.toList();
+                  final defaultRuleName =
+                      RulePlaybackPreferences.defaultRuleName;
+                  final defaultRuleKey = defaultRuleName == null
+                      ? null
+                      : pluginNameKey(defaultRuleName);
                   final updates = all
                       .where((p) =>
                           _controller.pluginUpdateStatus(p) ==
@@ -274,7 +316,7 @@ class _PluginViewPageState extends State<PluginViewPage> {
                       children: [
                         RulePageIntro(
                           title: '我的规则',
-                          description: '播放来源按当前列表顺序展示',
+                          description: '播放来源按当前列表顺序展示；默认规则用于快速开始观看',
                           icon: Icons.extension_rounded,
                           actions: [
                             FilledButton.icon(
@@ -394,6 +436,8 @@ class _PluginViewPageState extends State<PluginViewPage> {
                     itemBuilder: (context, index) {
                       final plugin = visible[index];
                       final actualIndex = all.indexOf(plugin);
+                      final isDefault = defaultRuleKey != null &&
+                          pluginNameKey(plugin.name) == defaultRuleKey;
                       final updatable =
                           _controller.pluginUpdateStatus(plugin) ==
                               PluginUpdateAvailability.updatable;
@@ -448,6 +492,11 @@ class _PluginViewPageState extends State<PluginViewPage> {
                           _selected.add(plugin.name);
                         }),
                         tags: [
+                          if (isDefault)
+                            RuleTag(
+                                label: '默认',
+                                background: colors.primaryContainer,
+                                foreground: colors.onPrimaryContainer),
                           // Only tagged when the source has a login flow.
                           if (plugin.authEnabled)
                             RuleTag(
@@ -473,7 +522,7 @@ class _PluginViewPageState extends State<PluginViewPage> {
                                 padding: EdgeInsets.all(12),
                                 child: LoadingIndicator(size: 24))
                           else
-                            _menu(plugin, actualIndex),
+                            _menu(plugin, actualIndex, isDefault),
                           if (canReorder)
                             Tooltip(
                               message: '拖动排序',
@@ -496,7 +545,7 @@ class _PluginViewPageState extends State<PluginViewPage> {
         ),
       );
 
-  Widget _menu(Plugin plugin, int index) => KazumiMenuButton(
+  Widget _menu(Plugin plugin, int index, bool isDefault) => KazumiMenuButton(
         style: MenuStyle(
           shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
@@ -511,6 +560,16 @@ class _PluginViewPageState extends State<PluginViewPage> {
             iconSize: 24,
             icon: const Icon(Icons.more_horiz_rounded)),
         menuChildren: [
+          KazumiMenuItem(
+              onPressed: _deleting
+                  ? null
+                  : () => unawaited(_toggleDefaultRule(plugin)),
+              label: isDefault ? '取消默认规则' : '设为默认规则',
+              leadingIcon: Icon(isDefault
+                  ? Icons.star_rounded
+                  : Icons.star_outline_rounded),
+              selected: isDefault ? true : null),
+          const Divider(),
           KazumiMenuItem(
               onPressed: () => context.pushNamed('/settings/plugin/editor',
                   arguments: plugin),

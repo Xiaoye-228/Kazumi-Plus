@@ -14,17 +14,28 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/collect_button.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/pages/info/info_actions_menu.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/info_tabview.dart';
 import 'package:kazumi/pages/info/rating_review_dialog.dart';
+import 'package:kazumi/pages/info/rule_playback_dialog.dart';
 import 'package:kazumi/pages/info/source_sheet.dart';
+import 'package:kazumi/pages/video/video_playback_args.dart';
+import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/network/bangumi_acceleration.dart';
+import 'package:kazumi/services/plugin/rule_engine_models.dart'
+    show RuleCancelToken;
+import 'package:kazumi/services/plugin/rule_playback_policy.dart';
+import 'package:kazumi/services/plugin/rule_playback_preferences.dart';
+import 'package:kazumi/services/plugin/rule_playback_service.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
+
+enum _DirectPlaybackOutcome { started, failed, cancelled }
 
 class InfoPage extends StatefulWidget {
   const InfoPage({
@@ -345,7 +356,7 @@ class _InfoPageState extends State<InfoPage>
     }
   }
 
-  void _startWatching() {
+  Future<void> _startWatching() async {
     if (widget.pluginsController.pluginList.isEmpty) {
       KazumiDialog.showToast(
         message: '还没有规则，无法开始观看',
@@ -358,11 +369,212 @@ class _InfoPageState extends State<InfoPage>
       );
       return;
     }
-    showAdaptiveBottomSheet<void>(
+    if (dialogs.isRunning) return;
+
+    final item = infoController.bangumiItem;
+    final service = RulePlaybackService(widget.pluginsController);
+    var rememberedFailed = false;
+
+    // 用户明确选过的结果优先级最高，包括在播放页手动改选其他规则。
+    final remembered = RulePlaybackPreferences.rememberedPlayback(item.id);
+    if (remembered != null) {
+      final plugin = service.pluginForName(remembered.ruleName);
+      if (plugin != null) {
+        final outcome = await _startRememberedPlayback(
+          service: service,
+          plugin: plugin,
+          result: remembered.toSearchItem(),
+          item: item,
+        );
+        if (outcome != _DirectPlaybackOutcome.failed) return;
+        rememberedFailed = true;
+      }
+    }
+
+    final defaultName = RulePlaybackPreferences.defaultRuleName;
+    final defaultPlugin =
+        defaultName == null ? null : service.pluginForName(defaultName);
+    if (defaultPlugin == null) {
+      if (rememberedFailed && mounted) {
+        KazumiDialog.showToast(message: '记住的播放来源不可用，请重新选择');
+      }
+      if (mounted) await _showSourceSheet();
+      return;
+    }
+    await _startFromDefaultRule(service, defaultPlugin, item);
+  }
+
+  Future<_DirectPlaybackOutcome> _startRememberedPlayback({
+    required RulePlaybackService service,
+    required Plugin plugin,
+    required SearchItem result,
+    required BangumiItem item,
+  }) async {
+    var started = false;
+    var failed = false;
+    await dialogs.run((task) async {
+      final cancelToken = RuleCancelToken();
+      final resolution = await task.loading(
+        message: '正在通过「${plugin.name}」解析…',
+        barrierDismissible: isDesktop(),
+        onCancel: cancelToken.cancel,
+        action: () => service.resolveSelection(
+          plugin,
+          result,
+          cancelToken: cancelToken,
+        ),
+      );
+      task.withContext((context) => context.pushNamed(
+            '/video/',
+            arguments: resolution.toArgs(item),
+          ));
+      started = true;
+    }, onError: (error, stackTrace) {
+      failed = true;
+      KazumiLogger().w(
+        'InfoPage: remembered playback failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    });
+    if (started) return _DirectPlaybackOutcome.started;
+    if (failed) return _DirectPlaybackOutcome.failed;
+    return _DirectPlaybackOutcome.cancelled;
+  }
+
+  Future<void> _startFromDefaultRule(
+    RulePlaybackService service,
+    Plugin plugin,
+    BangumiItem item,
+  ) async {
+    final keyword = playbackSearchKeyword(item);
+    var openSourceSheet = false;
+    var started = false;
+    var failed = false;
+
+    await dialogs.run((task) async {
+      final searchToken = RuleCancelToken();
+      final results = await task.loading(
+        message: '正在通过「${plugin.name}」搜索…',
+        barrierDismissible: isDesktop(),
+        onCancel: searchToken.cancel,
+        action: () => service.searchDistinct(
+          plugin,
+          keyword,
+          cancelToken: searchToken,
+        ),
+      );
+      final decision = decideDefaultRulePlayback(item, results);
+      switch (decision.action) {
+        case DefaultRulePlaybackAction.autoPlay:
+          final cancelToken = RuleCancelToken();
+          final resolution = await task.loading(
+            message: '正在获取播放列表…',
+            barrierDismissible: isDesktop(),
+            onCancel: cancelToken.cancel,
+            action: () => service.resolveSelection(
+              plugin,
+              decision.results.single,
+              cancelToken: cancelToken,
+            ),
+          );
+          task.withContext((context) => context.pushNamed(
+                '/video/',
+                arguments: resolution.toArgs(item),
+              ));
+          started = true;
+          return;
+        case DefaultRulePlaybackAction.choose:
+          final choice = await task.show<RulePlaybackDialogResult>(
+            builder: (_) => RulePlaybackChoiceDialog(
+              ruleName: plugin.name,
+              keyword: keyword,
+              results: decision.results,
+              exactResultIndexes: decision.exactResultIndexes,
+            ),
+          );
+          if (choice.chooseAnotherSource) {
+            openSourceSheet = true;
+            return;
+          }
+          final selected = choice.result;
+          if (selected == null) {
+            openSourceSheet = true;
+            return;
+          }
+          final cancelToken = RuleCancelToken();
+          final resolution = await task.loading(
+            message: '正在获取播放列表…',
+            barrierDismissible: isDesktop(),
+            onCancel: cancelToken.cancel,
+            action: () => service.resolveSelection(
+              plugin,
+              selected,
+              cancelToken: cancelToken,
+            ),
+          );
+          await _rememberSelection(item.id, plugin.name, resolution.result);
+          task.withContext((context) => context.pushNamed(
+                '/video/',
+                arguments: resolution.toArgs(item),
+              ));
+          started = true;
+          return;
+        case DefaultRulePlaybackAction.openSourceSheet:
+          openSourceSheet = true;
+          return;
+      }
+    }, onError: (error, stackTrace) {
+      failed = true;
+      KazumiLogger().w(
+        'InfoPage: default rule playback failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    });
+
+    if (started) return;
+    if (openSourceSheet) {
+      if (mounted) await _showSourceSheet();
+      return;
+    }
+    if (!failed || !mounted) return;
+    KazumiDialog.showToast(message: '默认规则未能直接解析，请手动选择播放来源');
+    await _showSourceSheet();
+  }
+
+  Future<void> _rememberSelection(
+    int bangumiId,
+    String ruleName,
+    SearchItem result,
+  ) async {
+    try {
+      await RulePlaybackPreferences.rememberPlayback(
+        bangumiId,
+        ruleName: ruleName,
+        result: result,
+      );
+    } catch (error, stackTrace) {
+      KazumiLogger().w(
+        'InfoPage: failed to remember playback choice',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  Future<void> _showSourceSheet() async {
+    final args = await showAdaptiveBottomSheet<OnlineVideoPlaybackArgs>(
       context: context,
       maxHeightFactor: 0.88,
-      builder: (_) => SourceSheet(infoController: infoController),
+      builder: (_) => SourceSheet(
+        infoController: infoController,
+        pluginsController: widget.pluginsController,
+        collectController: infoController.collectController,
+      ),
     );
+    if (!mounted || args == null) return;
+    context.pushNamed('/video/', arguments: args);
   }
 
   Future<void> _waitForMinimumBangumiInfoLoadingDuration(

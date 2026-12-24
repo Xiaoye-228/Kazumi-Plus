@@ -23,9 +23,14 @@ class AboutPage extends StatelessWidget {
                   title: '项目',
                   children: const [
                     AboutLinkTile(
+                      icon: Icons.auto_awesome_rounded,
+                      title: '源代码（个人AI魔改）',
+                      url: ApiEndpoints.releasesRepo,
+                    ),
+                    AboutLinkTile(
                       icon: Icons.fork_right_rounded,
                       title: '源代码（魔改）',
-                      url: ApiEndpoints.releasesRepo,
+                      url: ApiEndpoints.upstreamForkRepo,
                     ),
                     AboutLinkTile(
                       icon: Icons.code_rounded,
@@ -133,7 +138,7 @@ class _ProjectHeader extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            '基于 Predidit/Kazumi 的自用魔改版',
+            '基于 AzlmZ-del/Kazumi-Plus 根据个人使用需求由AI制作的魔改版',
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: 20),

@@ -57,6 +57,8 @@ class _SourceSheetView extends StatefulWidget {
     required this.onOpenBrowser,
     required this.onPlay,
     required this.onClose,
+    this.rememberedRuleName,
+    this.rememberedResultSrc,
   });
 
   final String keyword;
@@ -69,6 +71,8 @@ class _SourceSheetView extends StatefulWidget {
   final ValueChanged<String> onOpenBrowser;
   final void Function(String sourceName, SearchItem result) onPlay;
   final VoidCallback onClose;
+  final String? rememberedRuleName;
+  final String? rememberedResultSrc;
 
   @override
   State<_SourceSheetView> createState() => _SourceSheetViewState();
@@ -398,14 +402,18 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
 
   Widget _buildResult(_SourceSearchGroup group, int index) {
     final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
     final result = group.results[index];
+    final remembered = widget.rememberedRuleName != null &&
+        widget.rememberedResultSrc == result.src &&
+        pluginNameKey(widget.rememberedRuleName!) == pluginNameKey(group.name);
     return SplitListRow(
       first: index == 0,
       last: group.results.length == 1,
       onTap: () => widget.onPlay(group.name, result),
       child: Semantics(
         button: true,
-        label: '播放 ${result.name}，来源 ${group.name}',
+        label: '播放 ${result.name}，来源 ${group.name}${remembered ? '，已记住' : ''}',
         excludeSemantics: true,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 64),
@@ -420,8 +428,18 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                       )),
                 ),
                 const SizedBox(width: 16),
-                Icon(Icons.play_arrow_rounded,
-                    color: theme.colorScheme.primary),
+                if (remembered) ...[
+                  Tooltip(
+                    message: '已记住该番剧的播放选择',
+                    child: Icon(
+                      Icons.bookmark_rounded,
+                      size: 20,
+                      color: primary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Icon(Icons.play_arrow_rounded, color: primary),
               ],
             ),
           ),
