@@ -26,7 +26,7 @@
 应用显示名是 **Kazumi Plus**。Android 的 `applicationId` 为 `com.patch.kazumi`，
 与官方版 `com.predidit.kazumi` 不冲突，**Android 上可以与官方版同时安装**。
 
-配套的规则仓库在 [**AzlmZ-del/Kazumi-Plus-Rules**](https://github.com/AzlmZ-del/Kazumi-Plus-Rules)。
+配套的规则仓库在 [**AzlmZ-del/Kazumi-Plus-Rules**](https://github.com/AzlmZ-del/Kazumi-Plus-Rules)/[**Xiaoye-228/personal-rule**](https://github.com/Xiaoye-228/personal-rule)。
 
 ## 主要改动
 
