@@ -174,7 +174,7 @@ abstract class _DownloadController with Store {
     }
     if (episode.status == DownloadStatus.completed &&
         _remuxService.supported &&
-        path.extension(episode.localM3u8Path).toLowerCase() == '.m3u8') {
+        DownloadRemuxService.canConvertPlaylist(episode.localM3u8Path)) {
       unawaited(_convertDownloadedHls(record, episodeNumber, episode));
       return;
     }
@@ -1008,6 +1008,11 @@ abstract class _DownloadController with Store {
     }
     if (path.extension(episode.localM3u8Path).toLowerCase() != '.m3u8') {
       return Future.error(StateError('本地播放列表无效，无法转换'));
+    }
+    if (!DownloadRemuxService.canConvertPlaylist(episode.localM3u8Path)) {
+      return Future.error(
+        StateError('当前仅支持将 MPEG-TS HLS 转换为 MP4；此下载请保留原有 HLS 播放'),
+      );
     }
     final job = DownloadRemuxJob(
       'r${DateTime.now().microsecondsSinceEpoch}_${taskNumber.abs()}',

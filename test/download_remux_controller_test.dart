@@ -424,4 +424,51 @@ void main() {
     expect(saved.errorMessage, contains('中断'));
     expect(await File(saved.localM3u8Path).exists(), isTrue);
   });
+
+  test(
+    'fMP4 download completion remains HLS and skips TS-only conversion',
+    () async {
+      final f = await fixture();
+      final fmp4Playlist =
+          '#EXTM3U\n#EXT-X-MAP:URI="init_0.mp4"\n'
+          '#EXTINF:2,\nseg_00000.m4s\n#EXT-X-ENDLIST\n';
+      await File(f.episode.localM3u8Path).writeAsString(fmp4Playlist);
+      final repo = DownloadRepository();
+      final manager = _Manager();
+      final engine = _Engine();
+      final controller = DownloadController(
+        repo,
+        manager,
+        PluginsController(),
+        remuxService: DownloadRemuxService(engine),
+      );
+      await controller.init();
+
+      manager.onProgress!(f.record.key, 9, f.episode, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final saved = controller.getRecordSnapshot(f.record.key)!.episodes[9]!;
+      expect(engine.calls, 0);
+      expect(saved.status, DownloadStatus.completed);
+      expect(saved.localM3u8Path, f.episode.localM3u8Path);
+      expect(saved.errorMessage, isEmpty);
+      expect(await File(saved.localM3u8Path).readAsString(), fmp4Playlist);
+
+      await expectLater(
+        controller.convertToMp4(1, 'source', 9),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('MPEG-TS'),
+          ),
+        ),
+      );
+      expect(engine.calls, 0);
+      expect(
+        controller.getRecordSnapshot(f.record.key)!.episodes[9]!.status,
+        DownloadStatus.completed,
+      );
+    },
+  );
 }

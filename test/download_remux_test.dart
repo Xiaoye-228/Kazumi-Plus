@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 class _Engine implements DownloadRemuxEngine {
   bool fail = false;
   bool cancelDuring = false;
+  int calls = 0;
   DownloadRemuxJob? job;
   void Function(double progress)? onProgress;
   @override
@@ -21,6 +22,7 @@ class _Engine implements DownloadRemuxEngine {
     void Function(double progress)? onProgress,
     void Function(int done, int total)? onSegments,
   }) async {
+    calls++;
     this.onProgress = onProgress;
     await File(output).writeAsBytes([0, 0, 0, 24, 102, 116, 121, 112]);
     if (cancelDuring) job!.cancelled = true;
@@ -195,4 +197,46 @@ void main() {
     expect(await existing.readAsString(), 'existing');
     expect(episode.downloadFileStem, '第01集_2');
   });
+
+  for (final (name, content) in [
+    (
+      'fMP4',
+      '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\nseg.m4s\n#EXT-X-ENDLIST\n',
+    ),
+    (
+      'separate audio',
+      '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="audio.m3u8"\n'
+          '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nvideo.m3u8\n',
+    ),
+  ]) {
+    test(
+      '$name playlist is rejected before invoking the TS-only engine',
+      () async {
+        final playlist = File(episode.localM3u8Path);
+        await playlist.writeAsString(content);
+        await expectLater(
+          DownloadRemuxService(engine).convert(
+            job: job,
+            episode: episode,
+            stem: '第01集',
+            persist: (_) async {},
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('MPEG-TS'),
+            ),
+          ),
+        );
+        expect(engine.calls, 0);
+        expect(await playlist.readAsString(), content);
+        expect(episode.localM3u8Path, playlist.path);
+        expect(
+          await File(path.join(episodeDir.parent.path, '第01集.mp4')).exists(),
+          isFalse,
+        );
+      },
+    );
+  }
 }

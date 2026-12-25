@@ -93,6 +93,25 @@ class DownloadRemuxService {
   DownloadRemuxService(this.engine);
   final DownloadRemuxEngine engine;
   bool get supported => engine.supported;
+
+  /// The native remuxer only supports MPEG-TS media playlists. Keep upstream
+  /// fMP4 and separate-audio downloads playable as HLS instead of handing
+  /// them to an engine that must reject their MAP/master playlist tags.
+  static bool canConvertPlaylist(String playlistPath) {
+    if (path.extension(playlistPath).toLowerCase() != '.m3u8') return false;
+    try {
+      final content = File(playlistPath).readAsStringSync();
+      return !content.contains('#EXT-X-MAP') &&
+          !content.contains('#EXT-X-BYTERANGE') &&
+          !content.contains('#EXT-X-STREAM-INF') &&
+          !content.contains('#EXT-X-MEDIA:');
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    }
+  }
+
   Future<void> cancel(DownloadRemuxJob job) async {
     job.cancelled = true;
     await engine.cancel(job.id);
@@ -112,6 +131,9 @@ class DownloadRemuxService {
       return;
     }
     if (!await input.exists()) throw const FileSystemException('本地播放列表不存在');
+    if (!canConvertPlaylist(input.path)) {
+      throw StateError('当前仅支持将 MPEG-TS HLS 转换为 MP4；此下载请保留原有 HLS 播放');
+    }
     // A dedicated episode folder owns the TS assets; never remove its siblings.
     final target = source.parent;
     var output = File(path.join(target.path, '$stem.mp4'));
