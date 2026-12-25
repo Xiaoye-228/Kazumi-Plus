@@ -542,29 +542,12 @@ class _PluginViewPageState extends State<PluginViewPage> {
 
   Widget _buildSelectionToolbar(List<Plugin> visible) {
     final count = _selectedNames.length;
-    return FloatingToolbar(
-      vibrant: true,
-      children: [
-        IconButton(
-          tooltip: '退出多选',
-          onPressed: _leaveSelection,
-          icon: const Icon(Icons.close_rounded),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('已选 $count 条'),
-        ),
-        IconButton(
-          tooltip: visible.every(_isSelected) ? '取消全选' : '全选',
-          onPressed: visible.isEmpty ? null : () => _toggleSelectAll(visible),
-          icon: const Icon(Icons.select_all_rounded),
-        ),
-        IconButton(
-          tooltip: '删除所选规则',
-          onPressed: count == 0 || _deleting ? null : _deleteSelected,
-          icon: const Icon(Icons.delete_rounded),
-        ),
-      ],
+    return SelectionToolbar(
+      label: '已选 $count 条',
+      allSelected: visible.every(_isSelected),
+      onClose: _leaveSelection,
+      onToggleAll: visible.isEmpty ? null : () => _toggleSelectAll(visible),
+      onDelete: count == 0 || _deleting ? null : _deleteSelected,
     );
   }
 }
