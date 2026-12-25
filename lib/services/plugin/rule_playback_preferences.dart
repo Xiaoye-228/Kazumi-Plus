@@ -84,6 +84,16 @@ abstract final class RulePlaybackPreferences {
   static RulePlaybackPreferencesStorage storage =
       const _GStorageRulePlaybackPreferencesStorage();
 
+  /// 是否启用默认规则直达与番剧级播放来源记忆。
+  ///
+  /// 关闭时只忽略已有偏好：不清除默认规则或已记住的选择，也不写入新选择。
+  /// 读取入口直接返回 null，因此来源面板也不会显示「已记住」标记。
+  static bool get memoryEnabled =>
+      GStorage.getSetting(SettingsKeys.rulePlaybackMemoryEnabled);
+
+  static Future<void> setMemoryEnabled(bool value) =>
+      GStorage.putSetting(SettingsKeys.rulePlaybackMemoryEnabled, value);
+
   static String? get defaultRuleName {
     final name = storage.readDefaultRuleName().trim();
     return name.isEmpty ? null : name;
@@ -102,7 +112,7 @@ abstract final class RulePlaybackPreferences {
       storage.writeDefaultRuleName('');
 
   static RememberedPlayback? rememberedPlayback(int bangumiId) {
-    if (bangumiId <= 0) return null;
+    if (!memoryEnabled || bangumiId <= 0) return null;
     return _decodeMemory(storage.readPlaybackMemory())[bangumiId];
   }
 
@@ -112,6 +122,7 @@ abstract final class RulePlaybackPreferences {
     required String ruleName,
     required SearchItem result,
   }) async {
+    if (!memoryEnabled) return;
     final trimmedRule = ruleName.trim();
     final trimmedName = result.name.trim();
     if (bangumiId <= 0 ||

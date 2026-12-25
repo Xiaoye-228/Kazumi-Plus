@@ -143,6 +143,9 @@ void main() {
     Hive.init(directory.path);
     await GStorage.init();
   });
+  setUp(() async {
+    await GStorage.putSetting(SettingsKeys.rulePlaybackMemoryEnabled, true);
+  });
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
@@ -234,6 +237,82 @@ void main() {
         RulePlaybackPreferences.rememberedPlayback(321)!.src,
         'https://source.example/alt',
       );
+    },
+  );
+
+  testWidgets(
+    'with memory off the source sheet neither marks nor saves a result',
+    (tester) async {
+      final previousStorage = RulePlaybackPreferences.storage;
+      final storage = _MemoryStorage();
+      RulePlaybackPreferences.storage = storage;
+      addTearDown(() => RulePlaybackPreferences.storage = previousStorage);
+
+      final result = SearchItem(
+        name: '魔女之旅',
+        src: 'https://source.example/main',
+      );
+      late String savedMemory;
+      await tester.runAsync(() async {
+        await RulePlaybackPreferences.rememberPlayback(
+          321,
+          ruleName: 'Lanerc-app',
+          result: result,
+        );
+        savedMemory = storage.memory;
+        await RulePlaybackPreferences.setMemoryEnabled(false);
+      });
+
+      final plugin = _FakePlugin('Lanerc-app')..results = [result];
+      final collect = CollectController(CollectCrudRepository());
+      final info = InfoController(collect)..bangumiItem = _item();
+      final plugins = PluginsController()..pluginList.add(plugin);
+      OnlineVideoPlaybackArgs? returned;
+
+      tester.view.physicalSize = const Size(800, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  returned =
+                      await showAdaptiveBottomSheet<OnlineVideoPlaybackArgs>(
+                        context: context,
+                        maxHeightFactor: 0.88,
+                        builder: (_) => SourceSheet(
+                          infoController: info,
+                          pluginsController: plugins,
+                          collectController: collect,
+                        ),
+                      );
+                },
+                child: const Text('打开来源'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('打开来源'));
+      await _pumpFrames(tester);
+
+      expect(find.byType(SourceSheet), findsOneWidget);
+      expect(find.text('魔女之旅'), findsOneWidget);
+      expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
+
+      await tester.tap(find.text('魔女之旅'));
+      await _pumpFrames(tester);
+      await _pumpFrames(tester);
+
+      expect(returned, isNotNull);
+      expect(returned!.src, result.src);
+      expect(storage.memory, savedMemory);
+      expect(RulePlaybackPreferences.rememberedPlayback(321), isNull);
     },
   );
 }

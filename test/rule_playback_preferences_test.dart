@@ -39,6 +39,7 @@ void main() {
   setUp(() async {
     await GStorage.putSetting(SettingsKeys.defaultRuleName, '');
     await GStorage.putSetting(SettingsKeys.rulePlaybackMemory, '');
+    await GStorage.putSetting(SettingsKeys.rulePlaybackMemoryEnabled, true);
   });
 
   tearDownAll(() async {
@@ -176,6 +177,65 @@ void main() {
       );
       expect(RulePlaybackPreferences.rememberedPlayback(7)!.resultName, '缓存番剧');
       expect(RulePlaybackPreferences.rememberedPlayback(8), isNull);
+    });
+  });
+
+  group('memory switch', () {
+    test('is enabled by default', () {
+      expect(SettingsKeys.rulePlaybackMemoryEnabled.defaultValue, isTrue);
+    });
+
+    test(
+      'off ignores reads and writes without clearing saved preferences',
+      () async {
+        await RulePlaybackPreferences.setDefaultRuleName('Lanerc-app');
+        await RulePlaybackPreferences.rememberPlayback(
+          123,
+          ruleName: 'Lanerc-app',
+          result: SearchItem(name: '已保存条目', src: 'https://old.example/1'),
+        );
+        final storedBefore = GStorage.getSetting(
+          SettingsKeys.rulePlaybackMemory,
+        );
+
+        await RulePlaybackPreferences.setMemoryEnabled(false);
+
+        expect(RulePlaybackPreferences.memoryEnabled, isFalse);
+        expect(RulePlaybackPreferences.defaultRuleName, 'Lanerc-app');
+        expect(RulePlaybackPreferences.rememberedPlayback(123), isNull);
+        await RulePlaybackPreferences.rememberPlayback(
+          123,
+          ruleName: 'Mikan',
+          result: SearchItem(name: '关闭期间的选择', src: 'https://new.example/2'),
+        );
+        expect(
+          GStorage.getSetting(SettingsKeys.rulePlaybackMemory),
+          storedBefore,
+        );
+
+        await RulePlaybackPreferences.setMemoryEnabled(true);
+
+        final remembered = RulePlaybackPreferences.rememberedPlayback(123)!;
+        expect(remembered.ruleName, 'Lanerc-app');
+        expect(remembered.resultName, '已保存条目');
+        expect(remembered.src, 'https://old.example/1');
+      },
+    );
+
+    test('rule cleanup still removes references while memory is off', () async {
+      await RulePlaybackPreferences.setDefaultRuleName('Lanerc-app');
+      await RulePlaybackPreferences.rememberPlayback(
+        123,
+        ruleName: 'Lanerc-app',
+        result: SearchItem(name: 'A', src: 'https://old.example/1'),
+      );
+      await RulePlaybackPreferences.setMemoryEnabled(false);
+
+      await RulePlaybackPreferences.removeRuleReferences({'Lanerc-app'});
+      await RulePlaybackPreferences.setMemoryEnabled(true);
+
+      expect(RulePlaybackPreferences.defaultRuleName, isNull);
+      expect(RulePlaybackPreferences.rememberedPlayback(123), isNull);
     });
   });
 

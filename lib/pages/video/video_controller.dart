@@ -31,6 +31,12 @@ import 'package:kazumi/pages/video/video_fullscreen_controller.dart';
 
 part 'video_controller.g.dart';
 
+/// 自动加载弹幕失败后的统一提示入口；用户关闭提示时仍然保留日志与手动检索。
+void showDanmakuLoadFailureFeedback() {
+  if (!GStorage.getSetting(SettingsKeys.danmakuLoadFailureToastEnable)) return;
+  KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
+}
+
 class VideoPageController = _VideoPageController with _$VideoPageController;
 
 class VideoEpisodeSelection {
@@ -730,7 +736,9 @@ abstract class _VideoPageController with Store implements Disposable {
       DanmakuLoadResult? result;
       final lanercContentId = params.lanercDanmakuContentId;
       final lanercEpisode = params.lanercDanmakuEpisode;
-      if (lanercContentId != null && lanercEpisode != null) {
+      if (GStorage.getSetting(SettingsKeys.danmakuRuleSource) &&
+          lanercContentId != null &&
+          lanercEpisode != null) {
         try {
           final entries = await currentPlugin.fetchLanercDanmaku(
             contentId: lanercContentId,
@@ -771,14 +779,14 @@ abstract class _VideoPageController with Store implements Disposable {
         } else {
           playerController.danmaku.applyUnavailableDanmakuLoad(result);
           if (result.isFailed) {
-            KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
+            showDanmakuLoadFailureFeedback();
           }
         }
       }
     } catch (e) {
       if (session.isActive && danmakuSession.isActive) {
         playerController.danmaku.finishDanmakuLoad(disableDanmaku: true);
-        KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
+        showDanmakuLoadFailureFeedback();
       }
       KazumiLogger().w('VideoPageController: failed to load danmaku', error: e);
     }

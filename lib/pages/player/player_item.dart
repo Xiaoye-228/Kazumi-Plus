@@ -34,6 +34,7 @@ import 'package:kazumi/pages/player/danmaku_source_sheet.dart';
 import 'package:kazumi/pages/player/player_item_surface.dart';
 import 'package:mobx/mobx.dart' as mobx;
 import 'package:kazumi/pages/my/my_controller.dart';
+import 'package:kazumi/utils/danmaku.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:kazumi/services/player/audio_controller.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
@@ -108,6 +109,7 @@ class _PlayerItemState extends State<PlayerItem>
   late bool _danmakuBiliBiliSource;
   late bool _danmakuGamerSource;
   late bool _danmakuDanDanSource;
+  late bool _danmakuRuleSource;
   late double _danmakuDuration;
   late double _danmakuLineHeight;
   late int _danmakuFontWeight;
@@ -1057,20 +1059,14 @@ class _PlayerItemState extends State<PlayerItem>
     hideTimer = null;
   }
 
-  bool _isDanmakuSourceEnabled(DanmakuEntry danmaku) {
-    if (!_danmakuBiliBiliSource && danmaku.source.contains('BiliBili')) {
-      return false;
-    }
-    if (!_danmakuGamerSource && danmaku.source.contains('Gamer')) {
-      return false;
-    }
-    if (!_danmakuDanDanSource &&
-        !(danmaku.source.contains('BiliBili') ||
-            danmaku.source.contains('Gamer'))) {
-      return false;
-    }
-    return true;
-  }
+  bool _isDanmakuSourceEnabled(DanmakuEntry danmaku) =>
+      isDanmakuSourceEnabled(
+        danmaku,
+        biliBili: _danmakuBiliBiliSource,
+        gamer: _danmakuGamerSource,
+        danDan: _danmakuDanDanSource,
+        rule: _danmakuRuleSource,
+      );
 
   DanmakuItemType _danmakuItemType(DanmakuEntry danmaku) {
     if (danmaku.type == 4) {
@@ -1283,6 +1279,7 @@ class _PlayerItemState extends State<PlayerItem>
     _danmakuGamerSource = GStorage.getSetting(SettingsKeys.danmakuGamerSource);
     _danmakuDanDanSource =
         GStorage.getSetting(SettingsKeys.danmakuDanDanSource);
+    _danmakuRuleSource = GStorage.getSetting(SettingsKeys.danmakuRuleSource);
     _danmakuFontWeight = GStorage.getSetting(SettingsKeys.danmakuFontWeight);
     _danmakuUseSystemFont = GStorage.getSetting(SettingsKeys.useSystemFont);
     _danmakuBorderSize = GStorage.getSetting(SettingsKeys.danmakuBorderSize);

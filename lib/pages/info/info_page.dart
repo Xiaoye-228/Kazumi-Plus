@@ -371,6 +371,11 @@ class _InfoPageState extends State<InfoPage>
     }
     if (dialogs.isRunning) return;
 
+    if (!RulePlaybackPreferences.memoryEnabled) {
+      if (mounted) await _showSourceSheet();
+      return;
+    }
+
     final item = infoController.bangumiItem;
     final service = RulePlaybackService(widget.pluginsController);
     var rememberedFailed = false;

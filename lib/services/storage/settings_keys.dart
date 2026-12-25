@@ -207,6 +207,16 @@ class SettingsKeys {
     true,
     group: SettingGroup.danmaku,
   );
+  static const danmakuRuleSource = SettingKey<bool>(
+    'danmakuRuleSource',
+    true,
+    group: SettingGroup.danmaku,
+  );
+  static const danmakuLoadFailureToastEnable = SettingKey<bool>(
+    'danmakuLoadFailureToastEnable',
+    true,
+    group: SettingGroup.danmaku,
+  );
   static const danmakuFontWeight = SettingKey<int>(
     _SettingBoxKey.danmakuFontWeight,
     4,
@@ -284,6 +294,12 @@ class SettingsKeys {
   static const rulePlaybackMemory = SettingKey<String>(
     'rulePlaybackMemory',
     '',
+    group: SettingGroup.misc,
+  );
+  // 是否启用默认规则直达与番剧级播放来源记忆。关闭只忽略已有设置，不清除。
+  static const rulePlaybackMemoryEnabled = SettingKey<bool>(
+    'rulePlaybackMemoryEnabled',
+    true,
     group: SettingGroup.misc,
   );
   static const enableBangumiProxy = SettingKey<bool>(
@@ -831,6 +847,8 @@ class SettingsKeys {
     danmakuBiliBiliSource,
     danmakuGamerSource,
     danmakuDanDanSource,
+    danmakuRuleSource,
+    danmakuLoadFailureToastEnable,
     danmakuFontWeight,
     danmakuFollowSpeed,
     themeMode,
@@ -846,6 +864,7 @@ class SettingsKeys {
     ruleRepositories,
     defaultRuleName,
     rulePlaybackMemory,
+    rulePlaybackMemoryEnabled,
     enableBangumiProxy,
     imageAcceleration,
     imageQuality,

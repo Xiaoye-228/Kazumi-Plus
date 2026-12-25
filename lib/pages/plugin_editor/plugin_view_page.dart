@@ -10,10 +10,12 @@ import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/card/rule_card.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
+import 'package:kazumi/bean/widget/tonal_card.dart';
 import 'package:kazumi/pages/plugin_editor/plugin_update_actions.dart';
 import 'package:kazumi/pages/plugin_editor/rule_dialogs.dart';
 import 'package:kazumi/pages/plugin_editor/rule_management_widgets.dart';
@@ -213,6 +215,23 @@ class _PluginViewPageState extends State<PluginViewPage> {
     }
   }
 
+  Future<void> _togglePlaybackMemory(bool? value) async {
+    final enabled = value ?? !RulePlaybackPreferences.memoryEnabled;
+    try {
+      await RulePlaybackPreferences.setMemoryEnabled(enabled);
+      if (mounted) setState(() {});
+    } catch (error, stackTrace) {
+      KazumiLogger().w(
+        'PluginViewPage: failed to update playback memory preference',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        KazumiDialog.showToast(message: '保存播放来源记忆设置失败，请重试');
+      }
+    }
+  }
+
   Future<void> _reorder(int oldIndex, int newIndex) async {
     try {
       await _controller.onReorder(oldIndex, newIndex);
@@ -285,6 +304,8 @@ class _PluginViewPageState extends State<PluginViewPage> {
                   final all = _controller.pluginList.toList();
                   final defaultRuleName =
                       RulePlaybackPreferences.defaultRuleName;
+                  final memoryEnabled =
+                      RulePlaybackPreferences.memoryEnabled;
                   final defaultRuleKey = defaultRuleName == null
                       ? null
                       : pluginNameKey(defaultRuleName);
@@ -340,6 +361,21 @@ class _PluginViewPageState extends State<PluginViewPage> {
                                 icon: const Icon(Icons.key_rounded),
                                 label: const Text('规则账号')),
                           ],
+                        ),
+                        const SizedBox(height: 12),
+                        TonalCard(
+                          child: SettingsTile.switchTile(
+                            leading: Icons.bookmark_added_outlined,
+                            title: const Text('记住播放来源'),
+                            description: Text(
+                              memoryEnabled
+                                  ? '自动使用上次选择的来源和搜索结果；没有记忆时按默认规则搜索'
+                                  : '关闭后「开始观看」直接打开来源选择；已保存的默认规则和来源记忆不会清除',
+                            ),
+                            initialValue: memoryEnabled,
+                            onToggle: (value) =>
+                                unawaited(_togglePlaybackMemory(value)),
+                          ),
                         ),
                         const SizedBox(height: 20),
                         TextField(

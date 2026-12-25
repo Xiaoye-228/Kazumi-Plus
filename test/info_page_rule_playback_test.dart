@@ -177,9 +177,10 @@ void main() {
     originalStorage = RulePlaybackPreferences.storage;
   });
 
-  setUp(() {
+  setUp(() async {
     preferences = _MemoryRulePlaybackPreferencesStorage();
     RulePlaybackPreferences.storage = preferences;
+    await GStorage.putSetting(SettingsKeys.rulePlaybackMemoryEnabled, true);
   });
 
   tearDownAll(() async {
@@ -399,4 +400,42 @@ void main() {
     expect(find.text('video-probe'), findsNothing);
     expect(plugin.searchCalls, greaterThanOrEqualTo(1));
   });
+
+  testWidgets(
+    'disabling memory opens the original source sheet and ignores shortcuts',
+    (tester) async {
+      final defaultPlugin = _FakePlugin('Lanerc-app')
+        ..searchResults = [
+          SearchItem(name: '魔女之旅', src: 'https://source.example/default'),
+        ];
+      final rememberedPlugin = _FakePlugin('Mikan')
+        ..searchResults = [
+          SearchItem(name: '记住的条目', src: 'https://source.example/old'),
+        ];
+      await RulePlaybackPreferences.setDefaultRuleName('Lanerc-app');
+      await RulePlaybackPreferences.rememberPlayback(
+        123,
+        ruleName: 'Mikan',
+        result: SearchItem(name: '记住的条目', src: 'https://source.example/old'),
+      );
+      await tester.runAsync(
+        () => RulePlaybackPreferences.setMemoryEnabled(false),
+      );
+
+      final captured = await pumpInfoPage(
+        tester,
+        plugins: [defaultPlugin, rememberedPlugin],
+      );
+      await tester.tap(find.text('开始观看'));
+      await pumpFrames(tester);
+
+      expect(find.byType(SourceSheet), findsOneWidget);
+      expect(find.byType(RulePlaybackChoiceDialog), findsNothing);
+      expect(find.text('video-probe'), findsNothing);
+      expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
+      expect(captured, isEmpty);
+      expect(defaultPlugin.chapterCalls, 0);
+      expect(rememberedPlugin.chapterCalls, 0);
+    },
+  );
 }

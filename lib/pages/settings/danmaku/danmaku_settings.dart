@@ -32,6 +32,8 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
   late bool danmakuBiliBiliSource;
   late bool danmakuGamerSource;
   late bool danmakuDanDanSource;
+  late bool danmakuRuleSource;
+  late bool danmakuLoadFailureToastEnable;
   late bool danmakuFollowSpeed;
 
   @override
@@ -72,6 +74,11 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
         GStorage.getSetting<bool>(SettingsKeys.danmakuGamerSource);
     danmakuDanDanSource =
         GStorage.getSetting<bool>(SettingsKeys.danmakuDanDanSource);
+    danmakuRuleSource =
+        GStorage.getSetting<bool>(SettingsKeys.danmakuRuleSource);
+    danmakuLoadFailureToastEnable = GStorage.getSetting<bool>(
+      SettingsKeys.danmakuLoadFailureToastEnable,
+    );
     danmakuFollowSpeed =
         GStorage.getSetting<bool>(SettingsKeys.danmakuFollowSpeed);
   }
@@ -193,6 +200,40 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
                 },
                 title: Text('弹弹play'),
                 initialValue: danmakuDanDanSource,
+              ),
+              SettingsTile.switchTile(
+                leading: Icons.rule_rounded,
+                onToggle: (value) async {
+                  danmakuRuleSource = value ?? !danmakuRuleSource;
+                  await GStorage.putSetting<bool>(
+                    SettingsKeys.danmakuRuleSource,
+                    danmakuRuleSource,
+                  );
+                  setState(() {});
+                },
+                title: Text('规则弹幕'),
+                description: Text('解析规则自带的弹幕；关闭后不再请求'),
+                initialValue: danmakuRuleSource,
+              ),
+            ],
+          ),
+          SettingsSection(
+            title: Text('加载提示'),
+            tiles: [
+              SettingsTile.switchTile(
+                leading: Icons.notification_important_outlined,
+                onToggle: (value) async {
+                  danmakuLoadFailureToastEnable =
+                      value ?? !danmakuLoadFailureToastEnable;
+                  await GStorage.putSetting<bool>(
+                    SettingsKeys.danmakuLoadFailureToastEnable,
+                    danmakuLoadFailureToastEnable,
+                  );
+                  setState(() {});
+                },
+                title: Text('弹幕加载失败提示'),
+                description: Text('自动加载失败时提示可手动检索'),
+                initialValue: danmakuLoadFailureToastEnable,
               ),
             ],
           ),

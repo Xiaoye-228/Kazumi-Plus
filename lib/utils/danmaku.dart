@@ -8,6 +8,22 @@ Color generateDanmakuColor(int colorValue) {
   return Color.fromARGB(255, red, green, blue);
 }
 
+/// BiliBili、Gamer 与弹弹play 条目都来自弹弹play 的合并响应，因此这三个
+/// 开关只决定是否显示；规则弹幕由独立开关同时控制请求与显示。
+bool isDanmakuSourceEnabled(
+  DanmakuEntry danmaku, {
+  required bool biliBili,
+  required bool gamer,
+  required bool danDan,
+  required bool rule,
+}) {
+  final source = danmaku.source;
+  if (source.contains('BiliBili')) return biliBili;
+  if (source.contains('Gamer')) return gamer;
+  if (source.contains('Lanerc')) return rule;
+  return danDan;
+}
+
 List<DanmakuEntry> mergeDuplicateDanmakus(
   List<DanmakuEntry> danmakus, {
   double timeWindowSeconds = 0,

@@ -86,6 +86,7 @@ void main() {
   setUp(() async {
     await GStorage.putSetting(SettingsKeys.defaultRuleName, '');
     await GStorage.putSetting(SettingsKeys.rulePlaybackMemory, '');
+    await GStorage.putSetting(SettingsKeys.rulePlaybackMemoryEnabled, true);
   });
 
   tearDownAll(() async {
@@ -150,5 +151,33 @@ void main() {
     await tapMenuItem(tester, 'Mikan 的更多操作', '取消默认规则');
     expect(RulePlaybackPreferences.defaultRuleName, isNull);
     expect(find.text('默认'), findsNothing);
+  });
+
+  testWidgets('playback memory switch can be turned off and on', (
+    tester,
+  ) async {
+    await openMenus(tester, [_plugin('Lanerc-app')]);
+    expect(find.text('记住播放来源'), findsOneWidget);
+    expect(find.textContaining('自动使用上次选择'), findsOneWidget);
+
+    Future<void> tapSwitch() async {
+      await tester.runAsync(() async {
+        await tester.tap(find.text('记住播放来源'));
+        await Hive.box<dynamic>('setting').flush();
+        await pumpEventQueue();
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await tapSwitch();
+    expect(
+      GStorage.getSetting(SettingsKeys.rulePlaybackMemoryEnabled),
+      isFalse,
+    );
+    expect(find.textContaining('关闭后「开始观看」'), findsOneWidget);
+
+    await tapSwitch();
+    expect(GStorage.getSetting(SettingsKeys.rulePlaybackMemoryEnabled), isTrue);
+    expect(find.textContaining('自动使用上次选择'), findsOneWidget);
   });
 }
