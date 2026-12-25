@@ -5,6 +5,9 @@ class PluginHTTPItem {
   String author;
   int lastUpdate;
 
+  /// 索引声明了验证码支持（含验证支持标记）。
+  bool antiCrawlerEnabled;
+
   /// 规则级「直连」声明，来自 index.json 条目（老索引无此键时为 false）。
   bool directConnection;
 
@@ -29,6 +32,7 @@ class PluginHTTPItem {
     required this.useNativePlayer,
     required this.author,
     required this.lastUpdate,
+    this.antiCrawlerEnabled = false,
     this.type = '',
     this.directConnection = false,
     this.repositoryUrl = '',
@@ -36,12 +40,17 @@ class PluginHTTPItem {
   });
 
   factory PluginHTTPItem.fromJson(Map<String, dynamic> json) {
+    final dynamic rawConfig = json['antiCrawlerConfig'];
+    final bool antiCrawlerEnabled = rawConfig is Map<String, dynamic>
+        ? (rawConfig['enabled'] as bool? ?? false)
+        : (json['antiCrawlerEnabled'] as bool? ?? false);
     return PluginHTTPItem(
       name: json['name'],
       version: json['version'],
       useNativePlayer: json['useNativePlayer'],
       author: json['author'],
       lastUpdate: json['lastUpdate'] ?? 0,
+      antiCrawlerEnabled: antiCrawlerEnabled,
       type: json['type']?.toString() ?? '',
       directConnection: json['directConnection'] ?? false,
     );
@@ -60,6 +69,7 @@ class PluginHTTPItem {
       useNativePlayer: useNativePlayer,
       author: author,
       lastUpdate: lastUpdate,
+      antiCrawlerEnabled: antiCrawlerEnabled,
       type: type,
       directConnection: directConnection,
       repositoryUrl: url,

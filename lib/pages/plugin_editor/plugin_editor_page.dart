@@ -3,8 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/settings/settings_large_app_bar.dart';
+import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/widget/floating_toolbar.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
+import 'package:kazumi/bean/widget/split_list_row.dart';
+import 'package:kazumi/bean/widget/state_presentation.dart';
+import 'package:kazumi/pages/plugin_editor/rule_dialogs.dart';
 import 'package:kazumi/pages/plugin_editor/rule_management_widgets.dart';
 import 'package:kazumi/pages/plugin_editor/editor_form_widgets.dart';
 import 'package:kazumi/plugins/anti_crawler_config.dart';
@@ -18,7 +23,8 @@ import 'package:kazumi/services/plugin/plugin_credentials_store.dart';
 import 'package:kazumi/services/plugin/rule_playback_preferences.dart';
 
 abstract final class _RuleEditorText {
-  static const pageTitle = '规则编辑器';
+  static const createRule = '新建规则';
+  static const editRule = '编辑规则';
   static const testRule = '测试规则';
   static const save = '保存';
 
@@ -40,9 +46,9 @@ abstract final class _RuleEditorText {
   static const antiCrawlerEnable = '启用反反爬虫';
   static const antiCrawlerEnableDesc = '检索失败时显示验证码验证按钮而非重试';
   static const captchaTypeLabel = '验证类型';
-  static const captchaTypeImage = '图片验证码';
-  static const captchaTypeAutoClick = '自动点击';
-  static const captchaTypeScript = '自定义脚本';
+  static const captchaTypeImage = CaptchaTypeText.image;
+  static const captchaTypeAutoClick = CaptchaTypeText.autoClick;
+  static const captchaTypeScript = CaptchaTypeText.script;
   static const captchaTypeImageDesc = '展示验证码图片，由用户手动输入';
   static const captchaTypeAutoClickDesc = '检测到验证按钮后自动模拟点击';
   static const captchaTypeScriptDesc = '加载页面后执行规则内的验证脚本';
@@ -60,11 +66,7 @@ abstract final class _RuleEditorText {
   static const captchaScriptHint =
       'KazumiCaptcha.log("ready"); KazumiCaptcha.done();';
 
-  static const sectionBasic = '基本信息';
-  static const sectionSearch = '搜索规则';
-  static const sectionChapter = '选集规则';
   static const sectionAuth = '登录';
-  static const sectionAuthDesc = '定义如何用本机保存的账号换取令牌';
   static const authNotEnabledDesc =
       '启用后，播放或检索时会先用账号登录，再把令牌附到请求头。账号填在本页最上方的「站点账号」里，只保存在本机。';
   static const authEnable = '启用登录';
@@ -92,7 +94,6 @@ abstract final class _RuleEditorText {
   static const authTokenHeader = '令牌请求头名称';
   static const authTokenPrefix = '令牌前缀';
   static const authTokenPrefixHelper = '例如「Bearer 」（末尾有一个空格）。令牌已自带前缀时留空。';
-  static const advancedOptions = '高级选项';
   static const groupBehavior = '行为设置';
   static const groupNetwork = '网络设置';
   static const groupAntiCrawler = '反反爬虫';
@@ -681,13 +682,24 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
 
   Future<void> _save() async {
     if (_saving) return;
+    if (nameController.text.trim().isEmpty) {
+      _selectSection(0);
+      _showEditorError(const FormatException('规则名称不能为空'));
+      return;
+    }
     final editedPlugin = _tryBuildEditedPlugin();
     if (editedPlugin == null) return;
     final previousName = widget.plugin.name;
-    setState(() {
-      _saving = true;
-      _editorError = null;
-    });
+    setState(() => _editorError = null);
+    final existing = pluginsController.pluginNamed(editedPlugin.name);
+    final renamed =
+        pluginNameKey(editedPlugin.name) != pluginNameKey(widget.plugin.name);
+    if (existing != null && renamed) {
+      if (!await confirmRuleOverwrite(context, existing.name) || !mounted) {
+        return;
+      }
+    }
+    setState(() => _saving = true);
     try {
       // Accounts are stored separately from the rule: even when saving with
       // login disabled, the filled-in account must survive rather than be lost
@@ -726,192 +738,688 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     }
   }
 
+  static const _sections = [
+    (icon: Icons.badge_rounded, title: '基本'),
+    (icon: Icons.search_rounded, title: '搜索'),
+    (icon: Icons.video_library_rounded, title: '选集'),
+    (icon: Icons.tune_rounded, title: '高级'),
+    (icon: Icons.key_rounded, title: '登录'),
+  ];
+
+  String _summaryOf(int section) => switch (section) {
+        0 => ruleHostOf(baseURLController.text),
+        1 => [
+            RuleModeText.labelOf(searchMode),
+            searchMode == RuleMode.api
+                ? searchApiMethod
+                : usePost
+                    ? _RuleEditorText.methodPost
+                    : _RuleEditorText.methodGet,
+          ].join(' · '),
+        2 => RuleModeText.labelOf(chapterMode),
+        3 => [
+            if (adBlocker) _RuleEditorText.adBlocker,
+            if (antiCrawlerEnabled) _RuleEditorText.groupAntiCrawler,
+            if (useLegacyParser) _RuleEditorText.legacyParser,
+          ].join(' · '),
+        _ => authEnabled ? _RuleEditorText.authEnable : '未启用',
+      };
+
+  void _selectSection(int section) {
+    if (section == _section) return;
+    setState(() => _section = section);
+    if (_formScroll.hasClients && _formScroll.offset > 0) {
+      _formScroll.jumpTo(0);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SettingsDetailScaffold(
-      title: const Text(_RuleEditorText.pageTitle),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          controller: _formScroll,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  RulePageIntro(
-                    title: widget.plugin.name.isEmpty
-                        ? '编写新规则'
-                        : widget.plugin.name,
-                    description: RuleModeText.summary(
-                      searchMode: searchMode,
-                      chapterMode: chapterMode,
-                    ),
-                    icon: Icons.edit_note_rounded,
-                  ),
-                  const SizedBox(height: 20),
-                  if (_editorError != null) ...[
-                    Semantics(
-                      liveRegion: true,
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                            color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          _editorError!,
-                          style: TextStyle(color: colors.onErrorContainer),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  EditorChoiceGroup<int>(
-                    value: _section,
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('基本')),
-                      ButtonSegment(value: 1, label: Text('搜索')),
-                      ButtonSegment(value: 2, label: Text('选集')),
-                      ButtonSegment(value: 3, label: Text('高级')),
-                      ButtonSegment(value: 4, label: Text('登录')),
-                    ],
-                    onChanged: (value) => setState(() => _section = value),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildCurrentSection(),
-                ],
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final twoPane = RuleTwoPane.fits(constraints);
+          final creating = widget.plugin.name.isEmpty;
+          final appBar = SettingsLargeAppBar(
+            title: creating ? _RuleEditorText.createRule : widget.plugin.name,
+            subtitle: creating ? null : _RuleEditorText.editRule,
+            actions: [
+              if (!twoPane)
+                IconButton(
+                  tooltip: _RuleEditorText.testRule,
+                  onPressed: _saving ? null : _testRule,
+                  icon: const Icon(Icons.play_arrow_rounded),
+                ),
+            ],
+          );
+          if (!twoPane) {
+            return Scaffold(
+              floatingActionButtonLocation:
+                  FloatingActionButtonLocation.centerFloat,
+              floatingActionButton: _buildToolbar(),
+              body: CustomScrollView(controller: _formScroll, slivers: [
+                appBar,
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                  sliver: SliverToBoxAdapter(child: _buildForm()),
+                ),
+              ]),
+            );
+          }
+          return RuleTwoPane(
+            leading: CustomScrollView(slivers: [
+              appBar,
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: SliverToBoxAdapter(child: _buildSectionList()),
               ),
-            ),
-          ),
-        ),
-      ),
-      bottomNavigationBar: Material(
-        color: colors.surfaceContainerLow,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Align(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: Row(
-                  children: [
-                  Expanded(
-                      child: FilledButton.tonalIcon(
-                          style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                        ),
-                          onPressed: _saving ? null : _testRule,
-                          icon: const Icon(Icons.science_outlined),
-                          label: Text(
-                              MediaQuery.textScalerOf(context).scale(14) > 20
-                                  ? '测试'
-                              : _RuleEditorText.testRule,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                        ),
-                          onPressed: _saving ? null : _save,
-                          icon: _saving
-                              ? const LoadingIndicator(size: 20)
-                              : const Icon(Icons.check_rounded),
-                        label: Text(_saving ? '保存中' : _RuleEditorText.save),
-                      ),
-                    ),
-                  ],
+            ]),
+            detail: SingleChildScrollView(
+              controller: _formScroll,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: _buildForm(),
                 ),
               ),
             ),
+          );
+        },
+      );
+
+  Widget _buildToolbar() {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+          FloatingToolbar(children: [
+            for (final (index, section) in _sections.indexed)
+              FloatingToolbarTab(
+                label: section.title,
+                selected: _section == index,
+                onPressed: () => _selectSection(index),
+              ),
+          ]),
+          FloatingActionButton(
+            heroTag: null,
+            tooltip: _saving ? '保存中' : '保存规则',
+            backgroundColor: colors.primary,
+            foregroundColor: colors.onPrimary,
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? LoadingIndicator(size: 32, color: colors.onPrimary)
+                : const Icon(Icons.check_rounded),
           ),
-        ),
+        ]),
       ),
     );
   }
 
-  Widget _buildCurrentSection() {
-    if (_section == 3) return _buildAdvancedOptionsCard();
-    if (_section == 4) return _buildAuthSectionCard();
-    final isSearch = _section == 1;
-    return RuleSection(
-      key: ValueKey(_section),
-      title: switch (_section) {
-        0 => _RuleEditorText.sectionBasic,
-        1 => _RuleEditorText.sectionSearch,
-        _ => _RuleEditorText.sectionChapter,
-      },
-      icon: switch (_section) {
-        0 => Icons.info_outline_rounded,
-        1 => Icons.search_rounded,
-        _ => Icons.video_library_outlined,
-      },
-      child: Column(
-        spacing: 20,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _section == 0
+  Widget _buildSectionList() {
+    final colors = Theme.of(context).colorScheme;
+    final style = StateActionButton.styleOf(context, medium: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, section) in _sections.indexed) ...[
+          if (index > 0) const SizedBox(height: splitListRowGap),
+          SplitListRow(
+            first: index == 0,
+            last: index == _sections.length - 1,
+            selected: _section == index,
+            onTap: () => _selectSection(index),
+            child: Semantics(
+              selected: _section == index,
+              child: Builder(
+                builder: (context) => ListTile(
+                  minTileHeight: 72,
+                  leading: Icon(section.icon,
+                      color: SplitListRow.contentColorOf(
+                          context, colors.onSurfaceVariant)),
+                  title: Text(section.title),
+                  subtitle: _summaryOf(index).isEmpty
+                      ? null
+                      : Text(_summaryOf(index),
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        SpringButtonShape(
+          style: style,
+          builder: (style, states) => FilledButton.icon(
+            style: style,
+            statesController: states,
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const LoadingIndicator(size: 24)
+                : const Icon(Icons.check_rounded),
+            label: Text(_saving ? '保存中' : _RuleEditorText.save),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SpringButtonShape(
+          style: style,
+          builder: (style, states) => FilledButton.tonalIcon(
+            style: style,
+            statesController: states,
+            onPressed: _saving ? null : _testRule,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text(_RuleEditorText.testRule),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildForm() {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 24,
+      children: [
+        if (_editorError != null)
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                  color: colors.errorContainer,
+                  borderRadius: BorderRadius.circular(16)),
+              child: Text(_editorError!,
+                  style: TextStyle(color: colors.onErrorContainer)),
+            ),
+          ),
+        ...switch (_section) {
+          0 => _buildBasicGroups(),
+          1 => _buildSearchGroups(),
+          2 => _buildChapterGroups(),
+          3 => _buildAdvancedGroups(),
+          _ => _buildAuthGroups(),
+        },
+      ],
+    );
+  }
+
+  List<Widget> _buildBasicGroups() => [
+        ContentSection.group(title: '规则信息', children: [
+          EditorTextField(
+              controller: nameController, label: _RuleEditorText.ruleName),
+          EditorTextField(
+              controller: versionController,
+              label: _RuleEditorText.ruleVersion),
+        ]),
+        ContentSection.group(title: '站点', children: [
+          EditorTextField(
+              controller: baseURLController, label: _RuleEditorText.baseUrl),
+        ]),
+      ];
+
+  Widget _buildModeField({
+    required String label,
+    required String value,
+    required ValueChanged<String> onChanged,
+  }) =>
+      EditorSegmentedField<String>(
+        label: label,
+        value: value,
+        segments: _ruleModeSegments,
+        description: (mode) =>
+            mode == RuleMode.api ? '请求接口并从 JSON 响应中提取数据' : '从网页 HTML 中定位并提取内容',
+        onChanged: onChanged,
+      );
+
+  List<Widget> _buildSearchGroups() {
+    final api = searchMode == RuleMode.api;
+    return [
+      ContentSection.group(title: '请求', children: [
+        _buildModeField(
+          label: _RuleEditorText.searchRuleType,
+          value: searchMode,
+          onChanged: (value) => setState(() => searchMode = value),
+        ),
+        ...api ? _buildApiSearchRequest() : _buildXPathSearchRequest(),
+      ]),
+      ContentSection.group(
+        title: '解析结果',
+        children: api ? _buildApiSearchParsing() : _buildXPathSearchParsing(),
+      ),
+    ];
+  }
+
+  List<Widget> _buildChapterGroups() {
+    final modeField = _buildModeField(
+      label: _RuleEditorText.chapterRuleType,
+      value: chapterMode,
+      onChanged: (value) => setState(() => chapterMode = value),
+    );
+    if (chapterMode != RuleMode.api) {
+      return [
+        ContentSection.group(title: '解析线路', children: [
+          modeField,
+          EditorTextField(
+            controller: chapterRoadsController,
+            label: _RuleEditorText.roadListXPath,
+            helper: _RuleEditorText.roadListXPathHelper,
+          ),
+          EditorTextField(
+            controller: chapterResultController,
+            label: _RuleEditorText.episodeListXPath,
+            helper: _RuleEditorText.episodeListXPathHelper,
+          ),
+          EditorTextField(
+            controller: chapterRoadNameController,
+            label: _RuleEditorText.roadNameXPath,
+            helper: _RuleEditorText.roadNameXPathHelper,
+          ),
+        ]),
+      ];
+    }
+    return [
+      ContentSection.group(
+        title: '请求',
+        children: [modeField, ..._buildApiChapterRequest()],
+      ),
+      ContentSection.group(title: '解析线路', children: _buildApiChapterParsing()),
+      ContentSection.group(title: '播放页', children: [
+        EditorTextField(
+          controller: chapterApiVariablesController,
+          label: _RuleEditorText.responseVariables,
+          minLines: 1,
+          maxLines: 5,
+        ),
+        if (_playApiEnabled)
+          EditorTextField(
+            controller: chapterApiPlayVariablesController,
+            label: _RuleEditorText.playVariables,
+            helper: _RuleEditorText.playVariablesHelper,
+            minLines: 1,
+            maxLines: 5,
+          ),
+        EditorTextField(
+          controller: chapterApiPageURLController,
+          label: _RuleEditorText.playPageUrl,
+          helper: _RuleEditorText.playPageUrlHelper,
+        ),
+        EditorTextField(
+          controller: chapterApiPageQueryController,
+          label: _RuleEditorText.playPageQuery,
+          helper: _RuleEditorText.playPageQueryHelper,
+          minLines: 1,
+          maxLines: 5,
+        ),
+      ]),
+      ContentSection.group(
+        title: _RuleEditorText.groupPlayApi,
+        children: _buildPlayApiFields(),
+      ),
+    ];
+  }
+
+  List<Widget> _buildAdvancedGroups() => [
+        ContentSection.group(title: _RuleEditorText.groupBehavior, children: [
+          EditorSwitchField(
+            title: _RuleEditorText.adBlocker,
+            description: _RuleEditorText.adBlockerDesc,
+            value: adBlocker,
+            onChanged: (value) => setState(() => adBlocker = value),
+          ),
+          EditorSwitchField(
+            title: _RuleEditorText.legacyParser,
+            description: _RuleEditorText.legacyParserDesc,
+            value: useLegacyParser,
+            onChanged: (value) => setState(() => useLegacyParser = value),
+          ),
+        ]),
+        ContentSection.group(title: _RuleEditorText.groupNetwork, children: [
+          EditorSwitchField(
+            title: _RuleEditorText.directConnection,
+            description: _RuleEditorText.directConnectionDesc,
+            value: directConnection,
+            onChanged: (value) => setState(() {
+              directConnection = value;
+              directConnectionUserOverridden = true;
+            }),
+          ),
+          EditorTextField(
+            controller: userAgentController,
+            label: _RuleEditorText.userAgent,
+            helper: _RuleEditorText.userAgentHelper,
+          ),
+          EditorTextField(
+            controller: refererController,
+            label: _RuleEditorText.referer,
+            helper: _RuleEditorText.refererHelper,
+          ),
+        ]),
+        if (searchMode == RuleMode.xpath)
+          ContentSection.group(
+              title: _RuleEditorText.groupAntiCrawler,
+              children: [
+                EditorSwitchField(
+                  title: _RuleEditorText.antiCrawlerEnable,
+                  description: _RuleEditorText.antiCrawlerEnableDesc,
+                  value: antiCrawlerEnabled,
+                  onChanged: (value) =>
+                      setState(() => antiCrawlerEnabled = value),
+                ),
+                if (antiCrawlerEnabled) ..._buildAntiCrawlerFields(),
+              ]),
+      ];
+
+  List<Widget> _buildAntiCrawlerFields() => [
+        EditorSegmentedField<int>(
+          label: _RuleEditorText.captchaTypeLabel,
+          value: captchaType,
+          segments: const [
+            ButtonSegment(
+              value: CaptchaType.imageCaptcha,
+              label: Text(_RuleEditorText.captchaTypeImage),
+            ),
+            ButtonSegment(
+              value: CaptchaType.autoClickButton,
+              label: Text(_RuleEditorText.captchaTypeAutoClick),
+            ),
+            ButtonSegment(
+              value: CaptchaType.customJavaScript,
+              label: Text(_RuleEditorText.captchaTypeScript),
+            ),
+          ],
+          onChanged: (value) => setState(() => captchaType = value),
+          description: (value) => switch (value) {
+            CaptchaType.imageCaptcha => _RuleEditorText.captchaTypeImageDesc,
+        CaptchaType.autoClickButton => _RuleEditorText.captchaTypeAutoClickDesc,
+        CaptchaType.customJavaScript => _RuleEditorText.captchaTypeScriptDesc,
+            _ => _RuleEditorText.captchaTypeUnknownDesc,
+          },
+        ),
+        EditorSegmentedField<int>(
+          label: _RuleEditorText.captchaDetectTypeLabel,
+          value: captchaDetectType,
+          segments: const [
+            ButtonSegment(
+              value: CaptchaDetectType.xpath,
+              label: Text(_RuleEditorText.modeXPath),
+            ),
+            ButtonSegment(
+              value: CaptchaDetectType.text,
+              label: Text(_RuleEditorText.captchaDetectText),
+            ),
+            ButtonSegment(
+              value: CaptchaDetectType.regex,
+              label: Text(_RuleEditorText.captchaDetectRegex),
+            ),
+          ],
+          onChanged: (value) => setState(() => captchaDetectType = value),
+          description: (_) => _RuleEditorText.captchaDetectTypeDesc,
+        ),
+        EditorTextField(
+          controller: captchaDetectValueController,
+          label: _RuleEditorText.captchaDetectValue,
+          hint: captchaDetectType == CaptchaDetectType.text
+              ? _RuleEditorText.captchaDetectValueHintText
+              : captchaDetectType == CaptchaDetectType.regex
+                  ? _RuleEditorText.captchaDetectValueHintRegex
+                  : _RuleEditorText.captchaDetectValueHintXPath,
+          helper: _RuleEditorText.captchaDetectValueHelper,
+        ),
+        if (captchaType == CaptchaType.imageCaptcha) ...[
+          EditorTextField(
+            controller: captchaImageController,
+            label: _RuleEditorText.captchaImage,
+            hint: _RuleEditorText.captchaImageHint,
+          ),
+          EditorTextField(
+            controller: captchaInputController,
+            label: _RuleEditorText.captchaInput,
+            hint: _RuleEditorText.captchaInputHint,
+          ),
+        ],
+        if (captchaType != CaptchaType.customJavaScript)
+          EditorTextField(
+            controller: captchaButtonController,
+            label: captchaType == CaptchaType.imageCaptcha
+                ? _RuleEditorText.captchaSubmitButton
+                : _RuleEditorText.verifyButton,
+            hint: _RuleEditorText.captchaButtonHint,
+          ),
+        if (captchaType == CaptchaType.customJavaScript)
+          EditorTextField(
+            controller: captchaScriptController,
+            label: _RuleEditorText.captchaScript,
+            hint: _RuleEditorText.captchaScriptHint,
+            helper: _RuleEditorText.captchaScriptHelper,
+            maxLines: 8,
+          ),
+      ];
+
+  List<Widget> _buildXPathSearchRequest() => [
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.searchMethod,
+          value: usePost ? 'POST' : 'GET',
+          segments: _methodSegments,
+          onChanged: (value) => setState(() => usePost = value == 'POST'),
+        ),
+        EditorTextField(
+          controller: searchURLController,
+          label: _RuleEditorText.searchUrl,
+        ),
+      ];
+
+  List<Widget> _buildXPathSearchParsing() => [
+        EditorTextField(
+          controller: searchListController,
+          label: _RuleEditorText.searchListXPath,
+        ),
+        EditorTextField(
+          controller: searchNameController,
+          label: _RuleEditorText.itemNameXPath,
+        ),
+        EditorTextField(
+          controller: searchResultController,
+          label: _RuleEditorText.itemLinkXPath,
+        ),
+      ];
+
+  List<Widget> _buildApiSearchRequest() => [
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.searchMethod,
+          value: searchApiMethod,
+          segments: _methodSegments,
+          onChanged: (value) => setState(() => searchApiMethod = value),
+        ),
+        EditorTextField(
+          controller: searchApiURLController,
+          label: _RuleEditorText.searchRequestUrl,
+        ),
+        EditorTextField(
+          controller: searchApiHeadersController,
+          label: _RuleEditorText.searchHeaders,
+          minLines: 1,
+          maxLines: 10,
+        ),
+        EditorTextField(
+          controller: searchApiQueryController,
+          label: _RuleEditorText.searchQuery,
+          minLines: 1,
+          maxLines: 10,
+        ),
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.searchBodyType,
+          value: searchApiBodyType,
+          segments: _requestBodyTypeSegments,
+          onChanged: (value) => setState(() => searchApiBodyType = value),
+        ),
+        if (searchApiBodyType != ApiBodyType.none)
+          EditorTextField(
+            controller: searchApiBodyController,
+            label: _RuleEditorText.searchBody,
+            minLines: 1,
+            maxLines: 10,
+          ),
+      ];
+
+  List<Widget> _buildApiSearchParsing() => [
+        EditorTextField(
+          controller: searchApiListPathController,
+          label: _RuleEditorText.searchListPath,
+        ),
+        EditorTextField(
+          controller: searchApiNamePathController,
+          label: _RuleEditorText.itemNamePath,
+        ),
+        EditorTextField(
+          controller: searchApiSourcePathController,
+          label: _RuleEditorText.itemSourcePath,
+        ),
+        EditorTextField(
+          controller: searchApiSourceTemplateController,
+          label: _RuleEditorText.detailPageUrl,
+          helper: _RuleEditorText.detailPageUrlHelper,
+        ),
+      ];
+
+  List<Widget> _buildApiChapterRequest() => [
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.chapterMethod,
+          value: chapterApiMethod,
+          segments: _methodSegments,
+          onChanged: (value) => setState(() => chapterApiMethod = value),
+        ),
+        EditorTextField(
+          controller: chapterApiURLController,
+          label: _RuleEditorText.chapterRequestUrl,
+        ),
+        EditorTextField(
+          controller: chapterApiHeadersController,
+          label: _RuleEditorText.chapterHeaders,
+          minLines: 1,
+          maxLines: 10,
+        ),
+        EditorTextField(
+          controller: chapterApiQueryController,
+          label: _RuleEditorText.chapterQuery,
+          minLines: 1,
+          maxLines: 10,
+        ),
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.chapterBodyType,
+          value: chapterApiBodyType,
+          segments: _requestBodyTypeSegments,
+          onChanged: (value) => setState(() => chapterApiBodyType = value),
+        ),
+        if (chapterApiBodyType != ApiBodyType.none)
+          EditorTextField(
+            controller: chapterApiBodyController,
+            label: _RuleEditorText.chapterBody,
+            minLines: 1,
+            maxLines: 10,
+          ),
+      ];
+
+  List<Widget> _buildApiChapterParsing() => [
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.chapterResponseFormat,
+          value: chapterApiFormat,
+          segments: const [
+            ButtonSegment(
+              value: ApiChapterFormat.nested,
+              label: Text(_RuleEditorText.formatNested),
+            ),
+            ButtonSegment(
+              value: ApiChapterFormat.delimited,
+              label: Text(_RuleEditorText.formatDelimited),
+            ),
+          ],
+          onChanged: (value) => setState(() => chapterApiFormat = value),
+        ),
+        ...chapterApiFormat == ApiChapterFormat.nested
             ? [
                 EditorTextField(
-                    controller: nameController,
-                  label: _RuleEditorText.ruleName,
+                  controller: chapterApiRoadsPathController,
+                  label: _RuleEditorText.roadListPath,
                 ),
                 EditorTextField(
-                    controller: versionController,
-                  label: _RuleEditorText.ruleVersion,
+                  controller: chapterApiRoadNamePathController,
+                  label: _RuleEditorText.roadNamePath,
                 ),
                 EditorTextField(
-                    controller: baseURLController,
-                  label: _RuleEditorText.baseUrl,
+                  controller: chapterApiEpisodesPathController,
+                  label: _RuleEditorText.episodeListPath,
+                  helper: _RuleEditorText.episodeListPathHelper,
+                ),
+                EditorTextField(
+                  controller: chapterApiEpisodeNamePathController,
+                  label: _RuleEditorText.episodeNamePath,
+                ),
+                EditorTextField(
+                  controller: chapterApiEpisodeURLPathController,
+                  label: _RuleEditorText.playbackEntryPath,
+                  helper: _RuleEditorText.playbackEntryPathHelper,
                 ),
               ]
             : [
-                EditorSegmentedField<String>(
-                  label: isSearch
-                      ? _RuleEditorText.searchRuleType
-                      : _RuleEditorText.chapterRuleType,
-                  value: isSearch ? searchMode : chapterMode,
-                  segments: _ruleModeSegments,
-                  description: (mode) => mode == RuleMode.api
-                      ? '请求接口并从 JSON 响应中提取数据。'
-                      : '从网页 HTML 中定位并提取内容。',
-                  onChanged: (value) => setState(() {
-                    if (isSearch) {
-                      searchMode = value;
-                    } else {
-                      chapterMode = value;
-                    }
-                  }),
+                EditorTextField(
+                  controller: chapterApiRoadNamesPathController,
+                  label: _RuleEditorText.roadNamesPath,
                 ),
-                EditorAnimatedSection(
-                  activeKey: isSearch ? searchMode : chapterMode,
-                  child: Column(
-                    spacing: 20,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: isSearch
-                        ? (searchMode == RuleMode.xpath
-                            ? _buildXPathSearchFields()
-                            : _buildApiSearchFields())
-                        : (chapterMode == RuleMode.xpath
-                            ? _buildXPathChapterFields()
-                            : _buildApiChapterFields()),
-                  ),
+                EditorTextField(
+                  controller: chapterApiRoadEpisodesPathController,
+                  label: _RuleEditorText.roadEpisodesPath,
+                  helper: _RuleEditorText.roadEpisodesPathHelper,
+                ),
+                EditorTextField(
+                  controller: chapterApiRoadSeparatorController,
+                  label: _RuleEditorText.roadSeparator,
+                ),
+                EditorTextField(
+                  controller: chapterApiEpisodeSeparatorController,
+                  label: _RuleEditorText.episodeSeparator,
+                ),
+                EditorTextField(
+                  controller: chapterApiFieldSeparatorController,
+                  label: _RuleEditorText.fieldSeparator,
                 ),
               ],
-      ),
-    );
-  }
+      ];
 
-  /// Site account: sits above "Login request" in the login section, right next
-  /// to the credentials and "Click to log in".
+  List<Widget> _buildAuthGroups() => [
+        ContentSection.group(title: _RuleEditorText.sectionAuth, children: [
+          EditorSwitchField(
+            title: _RuleEditorText.authEnable,
+            description: _RuleEditorText.authEnableDesc,
+            value: authEnabled,
+            onChanged: (value) => setState(() {
+              authEnabled = value;
+              _loginResult = null;
+            }),
+          ),
+          if (!authEnabled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                _RuleEditorText.authNotEnabledDesc,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ),
+        ]),
+        if (authEnabled) ...[
+          ContentSection.group(title: '站点账号', children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: _buildAccountFields(),
+            ),
+          ]),
+          ContentSection.group(title: '登录参数', children: _buildAuthFields()),
+        ],
+      ];
+
+  /// Site accounts: one stored per rule, keyed by rule name.
   ///
   /// Accounts are stored in PluginCredentialsStore by rule name, one per site,
   /// never shared across rules.
@@ -919,43 +1427,43 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: accountController,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.next,
-            decoration: ruleInputDecoration(context, label: '账号'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: passwordController,
-            autocorrect: false,
-            enableSuggestions: false,
-            obscureText: _passwordObscured,
-            decoration: ruleInputDecoration(
-              context,
-              label: '密码',
-              suffix: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: _passwordObscured ? '显示密码' : '隐藏密码',
-                    icon: Icon(
-                      _passwordObscured
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      size: 20,
-                    ),
-                    onPressed: () =>
-                        setState(() => _passwordObscured = !_passwordObscured),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: accountController,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.next,
+          decoration: ruleInputDecoration(context, label: '账号'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: passwordController,
+          autocorrect: false,
+          enableSuggestions: false,
+          obscureText: _passwordObscured,
+          decoration: ruleInputDecoration(
+            context,
+            label: '密码',
+            suffix: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: _passwordObscured ? '显示密码' : '隐藏密码',
+                  icon: Icon(
+                    _passwordObscured
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 20,
                   ),
-                ],
-              ),
+                  onPressed: () =>
+                      setState(() => _passwordObscured = !_passwordObscured),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+        ),
+        const SizedBox(height: 16),
         Row(
           children: [
             FilledButton.tonalIcon(
@@ -986,51 +1494,6 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _buildAuthSectionCard() {
-    return RuleSection(
-      title: _RuleEditorText.sectionAuth,
-      description: _RuleEditorText.sectionAuthDesc,
-      icon: Icons.key_rounded,
-      child: Column(
-        spacing: 20,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(_RuleEditorText.authEnable),
-            subtitle: const Text(_RuleEditorText.authEnableDesc),
-            value: authEnabled,
-            onChanged: (value) => setState(() {
-              authEnabled = value;
-              _loginResult = null;
-            }),
-          ),
-          // Accounts collapse together with the login switch: the section folds
-          // away when disabled, but the data stays locally.
-          EditorAnimatedSection(
-            activeKey: authEnabled,
-            child: authEnabled
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Column(
-                      spacing: 20,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [_buildAccountFields(), ..._buildAuthFields()],
-                    ),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      _RuleEditorText.authNotEnabledDesc,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1079,49 +1542,49 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
             minLines: 1,
             maxLines: 10,
           ),
-    const EditorSubheader(label: '令牌刷新（可选）'),
-    EditorSegmentedField<String>(
-      label: '刷新请求方法',
-      value: authRefreshMethod,
-      segments: _methodSegments,
-      onChanged: (value) => setState(() => authRefreshMethod = value),
-    ),
-    EditorTextField(
-      controller: authRefreshURLController,
-      label: _RuleEditorText.authRefreshUrl,
-      helper: _RuleEditorText.authRefreshUrlHelper,
-    ),
-    EditorTextField(
-      controller: authRefreshHeadersController,
-      label: _RuleEditorText.authRefreshHeaders,
-      minLines: 1,
-      maxLines: 10,
-    ),
-    EditorTextField(
-      controller: authRefreshQueryController,
-      label: _RuleEditorText.authRefreshQuery,
-      minLines: 1,
-      maxLines: 10,
-    ),
-    EditorSegmentedField<String>(
-      label: _RuleEditorText.authRefreshBodyType,
-      value: authRefreshBodyType,
-      segments: _bodyTypeSegments,
-      onChanged: (value) => setState(() => authRefreshBodyType = value),
-    ),
-    if (authRefreshBodyType != ApiBodyType.none)
-      EditorTextField(
-        controller: authRefreshBodyController,
-        label: _RuleEditorText.authRefreshBody,
-        helper: _RuleEditorText.authRefreshBodyHelper,
-        minLines: 1,
-        maxLines: 10,
-      ),
-    EditorTextField(
-      controller: authRefreshTokenPathController,
-      label: _RuleEditorText.authRefreshTokenPath,
-      helper: _RuleEditorText.authRefreshTokenPathHelper,
-    ),
+        const EditorSubheader(label: '令牌刷新（可选）'),
+        EditorSegmentedField<String>(
+          label: '刷新请求方法',
+          value: authRefreshMethod,
+          segments: _methodSegments,
+          onChanged: (value) => setState(() => authRefreshMethod = value),
+        ),
+        EditorTextField(
+          controller: authRefreshURLController,
+          label: _RuleEditorText.authRefreshUrl,
+          helper: _RuleEditorText.authRefreshUrlHelper,
+        ),
+        EditorTextField(
+          controller: authRefreshHeadersController,
+          label: _RuleEditorText.authRefreshHeaders,
+          minLines: 1,
+          maxLines: 10,
+        ),
+        EditorTextField(
+          controller: authRefreshQueryController,
+          label: _RuleEditorText.authRefreshQuery,
+          minLines: 1,
+          maxLines: 10,
+        ),
+        EditorSegmentedField<String>(
+          label: _RuleEditorText.authRefreshBodyType,
+          value: authRefreshBodyType,
+          segments: _bodyTypeSegments,
+          onChanged: (value) => setState(() => authRefreshBodyType = value),
+        ),
+        if (authRefreshBodyType != ApiBodyType.none)
+          EditorTextField(
+            controller: authRefreshBodyController,
+            label: _RuleEditorText.authRefreshBody,
+            helper: _RuleEditorText.authRefreshBodyHelper,
+            minLines: 1,
+            maxLines: 10,
+          ),
+        EditorTextField(
+          controller: authRefreshTokenPathController,
+          label: _RuleEditorText.authRefreshTokenPath,
+          helper: _RuleEditorText.authRefreshTokenPathHelper,
+        ),
         const EditorSubheader(label: _RuleEditorText.groupToken),
         EditorTextField(
           controller: authTokenPathController,
@@ -1193,475 +1656,66 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     );
   }
 
-  Widget _buildAdvancedOptionsCard() {
-    return RuleSection(
-      title: _RuleEditorText.advancedOptions,
-      icon: Icons.tune_rounded,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const EditorSubheader(label: _RuleEditorText.groupBehavior),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(_RuleEditorText.legacyParser),
-            subtitle: const Text(_RuleEditorText.legacyParserDesc),
-            value: useLegacyParser,
-            onChanged: (value) => setState(() => useLegacyParser = value),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(_RuleEditorText.adBlocker),
-            subtitle: const Text(_RuleEditorText.adBlockerDesc),
-            value: adBlocker,
-            onChanged: (value) => setState(() => adBlocker = value),
-          ),
-          const EditorSubheader(label: _RuleEditorText.groupNetwork),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(_RuleEditorText.directConnection),
-            subtitle: const Text(_RuleEditorText.directConnectionDesc),
-            value: directConnection,
-            onChanged: (value) => setState(() {
-              directConnection = value;
-              directConnectionUserOverridden = true;
-            }),
-          ),
-          const SizedBox(height: 8),
-          EditorTextField(
-            controller: userAgentController,
-            label: _RuleEditorText.userAgent,
-            helper: _RuleEditorText.userAgentHelper,
-          ),
-          const SizedBox(height: 16),
-          EditorTextField(
-            controller: refererController,
-            label: _RuleEditorText.referer,
-            helper: _RuleEditorText.refererHelper,
-          ),
-          if (searchMode == RuleMode.xpath) ...[
-            const EditorSubheader(label: _RuleEditorText.groupAntiCrawler),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text(_RuleEditorText.antiCrawlerEnable),
-              subtitle: const Text(_RuleEditorText.antiCrawlerEnableDesc),
-              value: antiCrawlerEnabled,
-              onChanged: (value) => setState(() => antiCrawlerEnabled = value),
-            ),
-            EditorAnimatedSection(
-              activeKey: antiCrawlerEnabled,
-              child: antiCrawlerEnabled
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Column(
-                        spacing: 16,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: _buildAntiCrawlerFields(),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _buildAntiCrawlerFields() => [
-        EditorSegmentedField<int>(
-          label: _RuleEditorText.captchaTypeLabel,
-          value: captchaType,
-          segments: const [
-            ButtonSegment(
-              value: CaptchaType.imageCaptcha,
-              label: Text(_RuleEditorText.captchaTypeImage),
-            ),
-            ButtonSegment(
-              value: CaptchaType.autoClickButton,
-              label: Text(_RuleEditorText.captchaTypeAutoClick),
-            ),
-            ButtonSegment(
-              value: CaptchaType.customJavaScript,
-              label: Text(_RuleEditorText.captchaTypeScript),
-            ),
-          ],
-          onChanged: (value) => setState(() => captchaType = value),
-          description: (value) => switch (value) {
-            CaptchaType.imageCaptcha => _RuleEditorText.captchaTypeImageDesc,
-        CaptchaType.autoClickButton => _RuleEditorText.captchaTypeAutoClickDesc,
-        CaptchaType.customJavaScript => _RuleEditorText.captchaTypeScriptDesc,
-            _ => _RuleEditorText.captchaTypeUnknownDesc,
-          },
-        ),
-        EditorSegmentedField<int>(
-          label: _RuleEditorText.captchaDetectTypeLabel,
-          value: captchaDetectType,
-          segments: const [
-            ButtonSegment(
-              value: CaptchaDetectType.xpath,
-              label: Text(_RuleEditorText.modeXPath),
-            ),
-            ButtonSegment(
-              value: CaptchaDetectType.text,
-              label: Text(_RuleEditorText.captchaDetectText),
-            ),
-            ButtonSegment(
-              value: CaptchaDetectType.regex,
-              label: Text(_RuleEditorText.captchaDetectRegex),
-            ),
-          ],
-          onChanged: (value) => setState(() => captchaDetectType = value),
-          description: (_) => _RuleEditorText.captchaDetectTypeDesc,
-        ),
-        EditorTextField(
-          controller: captchaDetectValueController,
-          label: _RuleEditorText.captchaDetectValue,
-          hint: captchaDetectType == CaptchaDetectType.text
-              ? _RuleEditorText.captchaDetectValueHintText
-              : captchaDetectType == CaptchaDetectType.regex
-                  ? _RuleEditorText.captchaDetectValueHintRegex
-                  : _RuleEditorText.captchaDetectValueHintXPath,
-          helper: _RuleEditorText.captchaDetectValueHelper,
-        ),
-        EditorAnimatedSection(
-          activeKey: captchaType,
-          child: Column(
-            spacing: 16,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (captchaType == CaptchaType.imageCaptcha) ...[
-                EditorTextField(
-                  controller: captchaImageController,
-                  label: _RuleEditorText.captchaImage,
-                  hint: _RuleEditorText.captchaImageHint,
-                ),
-                EditorTextField(
-                  controller: captchaInputController,
-                  label: _RuleEditorText.captchaInput,
-                  hint: _RuleEditorText.captchaInputHint,
-                ),
-              ],
-              if (captchaType != CaptchaType.customJavaScript)
-                EditorTextField(
-                  controller: captchaButtonController,
-                  label: captchaType == CaptchaType.imageCaptcha
-                      ? _RuleEditorText.captchaSubmitButton
-                      : _RuleEditorText.verifyButton,
-                  hint: _RuleEditorText.captchaButtonHint,
-                ),
-              if (captchaType == CaptchaType.customJavaScript)
-                EditorTextField(
-                  controller: captchaScriptController,
-                  label: _RuleEditorText.captchaScript,
-                  hint: _RuleEditorText.captchaScriptHint,
-                  helper: _RuleEditorText.captchaScriptHelper,
-                  maxLines: 8,
-                ),
-            ],
-          ),
-        ),
-      ];
-
-  List<Widget> _buildXPathSearchFields() => [
-        EditorSegmentedField<String>(
-          label: _RuleEditorText.searchMethod,
-          value: usePost ? 'POST' : 'GET',
-          segments: _methodSegments,
-          onChanged: (value) => setState(() => usePost = value == 'POST'),
-        ),
-        EditorTextField(
-          controller: searchURLController,
-          label: _RuleEditorText.searchUrl,
-        ),
-        EditorTextField(
-          controller: searchListController,
-          label: _RuleEditorText.searchListXPath,
-        ),
-        EditorTextField(
-          controller: searchNameController,
-          label: _RuleEditorText.itemNameXPath,
-        ),
-        EditorTextField(
-          controller: searchResultController,
-          label: _RuleEditorText.itemLinkXPath,
-        ),
-      ];
-
-  List<Widget> _buildXPathChapterFields() => [
-        EditorTextField(
-          controller: chapterRoadsController,
-          label: _RuleEditorText.roadListXPath,
-          helper: _RuleEditorText.roadListXPathHelper,
-        ),
-        EditorTextField(
-          controller: chapterResultController,
-          label: _RuleEditorText.episodeListXPath,
-          helper: _RuleEditorText.episodeListXPathHelper,
-        ),
-        EditorTextField(
-          controller: chapterRoadNameController,
-          label: _RuleEditorText.roadNameXPath,
-          helper: _RuleEditorText.roadNameXPathHelper,
-        ),
-      ];
-
-  List<Widget> _buildApiSearchFields() => [
-        EditorSegmentedField<String>(
-          label: _RuleEditorText.searchMethod,
-          value: searchApiMethod,
-          segments: _methodSegments,
-          onChanged: (value) => setState(() => searchApiMethod = value),
-        ),
-        EditorTextField(
-          controller: searchApiURLController,
-          label: _RuleEditorText.searchRequestUrl,
-        ),
-        EditorTextField(
-          controller: searchApiHeadersController,
-          label: _RuleEditorText.searchHeaders,
-          minLines: 1,
-          maxLines: 10,
-        ),
-        EditorTextField(
-          controller: searchApiQueryController,
-          label: _RuleEditorText.searchQuery,
-          minLines: 1,
-          maxLines: 10,
-        ),
-        EditorSegmentedField<String>(
-          label: _RuleEditorText.searchBodyType,
-          value: searchApiBodyType,
-          segments: _requestBodyTypeSegments,
-          onChanged: (value) => setState(() => searchApiBodyType = value),
-        ),
-        if (searchApiBodyType != ApiBodyType.none)
-          EditorTextField(
-            controller: searchApiBodyController,
-            label: _RuleEditorText.searchBody,
-            minLines: 1,
-            maxLines: 10,
-          ),
-        EditorTextField(
-          controller: searchApiListPathController,
-          label: _RuleEditorText.searchListPath,
-        ),
-        EditorTextField(
-          controller: searchApiNamePathController,
-          label: _RuleEditorText.itemNamePath,
-        ),
-        EditorTextField(
-          controller: searchApiSourcePathController,
-          label: _RuleEditorText.itemSourcePath,
-        ),
-        EditorTextField(
-          controller: searchApiSourceTemplateController,
-          label: _RuleEditorText.detailPageUrl,
-          helper: _RuleEditorText.detailPageUrlHelper,
-        ),
-      ];
-
-  List<Widget> _buildApiChapterFields() => [
-        EditorSegmentedField<String>(
-          label: _RuleEditorText.chapterMethod,
-          value: chapterApiMethod,
-          segments: _methodSegments,
-          onChanged: (value) => setState(() => chapterApiMethod = value),
-        ),
-        EditorTextField(
-          controller: chapterApiURLController,
-          label: _RuleEditorText.chapterRequestUrl,
-        ),
-        EditorTextField(
-          controller: chapterApiHeadersController,
-          label: _RuleEditorText.chapterHeaders,
-          minLines: 1,
-          maxLines: 10,
-        ),
-        EditorTextField(
-          controller: chapterApiQueryController,
-          label: _RuleEditorText.chapterQuery,
-          minLines: 1,
-          maxLines: 10,
-        ),
-        EditorSegmentedField<String>(
-          label: _RuleEditorText.chapterBodyType,
-          value: chapterApiBodyType,
-          segments: _requestBodyTypeSegments,
-          onChanged: (value) => setState(() => chapterApiBodyType = value),
-        ),
-        if (chapterApiBodyType != ApiBodyType.none)
-          EditorTextField(
-            controller: chapterApiBodyController,
-            label: _RuleEditorText.chapterBody,
-            minLines: 1,
-            maxLines: 10,
-          ),
-        EditorSegmentedField<String>(
-          label: _RuleEditorText.chapterResponseFormat,
-          value: chapterApiFormat,
-          segments: const [
-            ButtonSegment(
-              value: ApiChapterFormat.nested,
-              label: Text(_RuleEditorText.formatNested),
-            ),
-            ButtonSegment(
-              value: ApiChapterFormat.delimited,
-              label: Text(_RuleEditorText.formatDelimited),
-            ),
-          ],
-          onChanged: (value) => setState(() => chapterApiFormat = value),
-        ),
-        EditorAnimatedSection(
-          activeKey: chapterApiFormat,
-          child: Column(
-            spacing: 16,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: chapterApiFormat == ApiChapterFormat.nested
-                ? [
-                    EditorTextField(
-                      controller: chapterApiRoadsPathController,
-                      label: _RuleEditorText.roadListPath,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiRoadNamePathController,
-                      label: _RuleEditorText.roadNamePath,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiEpisodesPathController,
-                      label: _RuleEditorText.episodeListPath,
-                      helper: _RuleEditorText.episodeListPathHelper,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiEpisodeNamePathController,
-                      label: _RuleEditorText.episodeNamePath,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiEpisodeURLPathController,
-                      label: _RuleEditorText.playbackEntryPath,
-                      helper: _RuleEditorText.playbackEntryPathHelper,
-                    ),
-                  ]
-                : [
-                    EditorTextField(
-                      controller: chapterApiRoadNamesPathController,
-                      label: _RuleEditorText.roadNamesPath,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiRoadEpisodesPathController,
-                      label: _RuleEditorText.roadEpisodesPath,
-                      helper: _RuleEditorText.roadEpisodesPathHelper,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiRoadSeparatorController,
-                      label: _RuleEditorText.roadSeparator,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiEpisodeSeparatorController,
-                      label: _RuleEditorText.episodeSeparator,
-                    ),
-                    EditorTextField(
-                      controller: chapterApiFieldSeparatorController,
-                      label: _RuleEditorText.fieldSeparator,
-                    ),
-                  ],
-          ),
-        ),
-        EditorTextField(
-          controller: chapterApiVariablesController,
-          label: _RuleEditorText.responseVariables,
-          minLines: 1,
-          maxLines: 10,
-        ),
-    if (_playApiEnabled)
-      EditorTextField(
-        controller: chapterApiPlayVariablesController,
-        label: _RuleEditorText.playVariables,
-        helper: _RuleEditorText.playVariablesHelper,
-        minLines: 1,
-        maxLines: 10,
-      ),
-        EditorTextField(
-          controller: chapterApiPageURLController,
-          label: _RuleEditorText.playPageUrl,
-          helper: _RuleEditorText.playPageUrlHelper,
-        ),
-        EditorTextField(
-          controller: chapterApiPageQueryController,
-          label: _RuleEditorText.playPageQuery,
-          helper: _RuleEditorText.playPageQueryHelper,
-          minLines: 1,
-          maxLines: 10,
-        ),
-        ..._buildPlayApiFields(),
-      ];
-
   List<Widget> _buildPlayApiFields() => [
-        const EditorSubheader(label: _RuleEditorText.groupPlayApi),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text(_RuleEditorText.playApiEnable),
-          subtitle: const Text(_RuleEditorText.playApiEnableDesc),
+        EditorSwitchField(
+          title: _RuleEditorText.playApiEnable,
+          description: _RuleEditorText.playApiEnableDesc,
           value: _playApiEnabled,
           onChanged: (value) => setState(() => _playApiEnabled = value),
         ),
-        EditorAnimatedSection(
-          activeKey: _playApiEnabled,
-          child: _playApiEnabled
-              ? Column(
-                  spacing: 20,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    EditorSegmentedField<String>(
-                      label: _RuleEditorText.chapterMethod,
-                      value: playApiMethod,
-                      segments: _methodSegments,
-                  onChanged: (value) => setState(() => playApiMethod = value),
-                    ),
-                    EditorTextField(
-                      controller: playApiURLController,
-                      label: _RuleEditorText.playApiUrl,
-                      helper: _RuleEditorText.playApiUrlHelper,
-                    ),
-                    EditorTextField(
-                      controller: playApiHeadersController,
-                      label: _RuleEditorText.playApiHeaders,
-                      minLines: 1,
-                      maxLines: 10,
-                    ),
-                    EditorTextField(
-                      controller: playApiQueryController,
-                      label: _RuleEditorText.playApiQuery,
-                      minLines: 1,
-                      maxLines: 10,
-                    ),
-                    EditorSegmentedField<String>(
-                      label: _RuleEditorText.playApiBodyType,
-                      value: playApiBodyType,
-                      segments: _requestBodyTypeSegments,
-                  onChanged: (value) => setState(() => playApiBodyType = value),
-                    ),
-                    if (playApiBodyType != ApiBodyType.none)
-                      EditorTextField(
-                        controller: playApiBodyController,
-                        label: _RuleEditorText.playApiBody,
-                        helper: _RuleEditorText.playApiBodyHelper,
-                        minLines: 1,
-                        maxLines: 10,
-                      ),
-                    EditorTextField(
-                      controller: playApiUrlPathController,
-                      label: _RuleEditorText.playApiUrlPath,
-                      helper: _RuleEditorText.playApiUrlPathHelper,
-                    ),
-                  ],
-                )
-              : Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    _RuleEditorText.playApiNotEnabledDesc,
-                    style: Theme.of(context).textTheme.bodySmall,
+        if (_playApiEnabled) ...[
+          EditorSegmentedField<String>(
+            label: _RuleEditorText.chapterMethod,
+            value: playApiMethod,
+            segments: _methodSegments,
+            onChanged: (value) => setState(() => playApiMethod = value),
+          ),
+          EditorTextField(
+            controller: playApiURLController,
+            label: _RuleEditorText.playApiUrl,
+            helper: _RuleEditorText.playApiUrlHelper,
+          ),
+          EditorTextField(
+            controller: playApiHeadersController,
+            label: _RuleEditorText.playApiHeaders,
+            minLines: 1,
+            maxLines: 10,
+          ),
+          EditorTextField(
+            controller: playApiQueryController,
+            label: _RuleEditorText.playApiQuery,
+            minLines: 1,
+            maxLines: 10,
+          ),
+          EditorSegmentedField<String>(
+            label: _RuleEditorText.playApiBodyType,
+            value: playApiBodyType,
+            segments: _requestBodyTypeSegments,
+            onChanged: (value) => setState(() => playApiBodyType = value),
+          ),
+          if (playApiBodyType != ApiBodyType.none)
+            EditorTextField(
+              controller: playApiBodyController,
+              label: _RuleEditorText.playApiBody,
+              helper: _RuleEditorText.playApiBodyHelper,
+              minLines: 1,
+              maxLines: 10,
+            ),
+          EditorTextField(
+            controller: playApiUrlPathController,
+            label: _RuleEditorText.playApiUrlPath,
+            helper: _RuleEditorText.playApiUrlPathHelper,
+          ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              _RuleEditorText.playApiNotEnabledDesc,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                ),
-        ),
+            ),
+          ),
       ];
 
   Plugin? _tryBuildEditedPlugin() {
@@ -1899,7 +1953,8 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
 
   void _showEditorError(Object error) {
     if (!mounted) return;
-    setState(() => _editorError = error.toString());
+    setState(() => _editorError =
+        error is FormatException ? error.message : error.toString());
     if (_formScroll.hasClients) {
       _formScroll.animateTo(
         0,

@@ -1,5 +1,7 @@
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
+import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/plugin/rule_playback_preferences.dart';
 
 Future<void> updateAllPluginsWithFeedback(
   PluginsController controller, {
@@ -37,6 +39,44 @@ Future<PluginUpdateResult> updatePluginWithFeedback(
   };
   KazumiDialog.showToast(message: message);
   return result;
+}
+
+Future<void> reorderPluginWithFeedback(
+  PluginsController controller,
+  int oldIndex,
+  int newIndex,
+) async {
+  try {
+    await controller.onReorder(oldIndex, newIndex);
+  } catch (_) {
+    KazumiDialog.showToast(message: '保存规则顺序失败');
+  }
+}
+
+/// Returns whether the rules were removed.
+Future<bool> removePluginsWithFeedback(
+  PluginsController controller,
+  Set<String> names,
+) async {
+  try {
+    await controller.removePlugins(names);
+  } catch (_) {
+    KazumiDialog.showToast(message: '删除规则失败，请重试');
+    return false;
+  }
+  try {
+    await RulePlaybackPreferences.removeRuleReferences(names);
+  } catch (error, stackTrace) {
+    KazumiLogger().w(
+      'Plugin: failed to clear rule playback references',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+  KazumiDialog.showToast(
+    message: '已删除 ${names.length == 1 ? names.first : '${names.length} 条规则'}',
+  );
+  return true;
 }
 
 String _batchUpdateMessage(PluginBatchUpdateResult result) {
