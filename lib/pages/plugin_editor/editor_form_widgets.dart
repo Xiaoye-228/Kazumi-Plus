@@ -105,94 +105,6 @@ class _EditorTextFieldState extends State<EditorTextField> {
   }
 }
 
-class EditorSegmentedField<T> extends StatelessWidget {
-  const EditorSegmentedField({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.segments,
-    required this.onChanged,
-    this.description,
-  });
-
-  final String label;
-  final T value;
-  final List<ButtonSegment<T>> segments;
-  final ValueChanged<T> onChanged;
-  final String Function(T value)? description;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          Text(label,
-              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
-          _buildSegments(context),
-          if (description != null)
-            Text(description!(value),
-                style:
-                    text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSegments(BuildContext context) =>
-      LayoutBuilder(builder: (context, constraints) {
-        final wrap = constraints.maxWidth <
-            segments.length * MediaQuery.textScalerOf(context).scale(76);
-        final color = Theme.of(context).colorScheme.surfaceContainerHighest;
-        if (!wrap) {
-          return ConnectedButtonGroup<T>(
-            segments: segments,
-            selected: value,
-            color: color,
-            onSelected: onChanged,
-          );
-        }
-        return Wrap(spacing: 4, runSpacing: 4, children: [
-          for (final segment in segments)
-            ConnectedButtonGroup<T>(
-              expanded: false,
-              segments: [segment],
-              selected: value,
-              color: color,
-              onSelected: onChanged,
-            ),
-        ]);
-      });
-}
-
-class EditorSwitchField extends StatelessWidget {
-  const EditorSwitchField({
-    super.key,
-    required this.title,
-    required this.description,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String title;
-  final String description;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => SwitchListTile(
-        statesController: SplitListRow.statesOf(context),
-        title: Text(title),
-        subtitle: Text(description),
-        value: value,
-        onChanged: onChanged,
-      );
-}
-
 class EditorChoiceGroup<T> extends StatelessWidget {
   const EditorChoiceGroup({
     super.key,
@@ -232,6 +144,40 @@ class EditorChoiceGroup<T> extends StatelessWidget {
       });
 }
 
+class EditorSegmentedField<T> extends StatelessWidget {
+  const EditorSegmentedField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.segments,
+    required this.onChanged,
+    this.description,
+  });
+
+  final String label;
+  final T value;
+  final List<ButtonSegment<T>> segments;
+  final ValueChanged<T> onChanged;
+  final String Function(T value)? description;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          EditorChoiceGroup<T>(
+              value: value, segments: segments, onChanged: onChanged),
+          if (description != null) ...[
+            const SizedBox(height: 8),
+            Text(description!(value),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ],
+        ],
+      );
+}
+
 class EditorAnimatedSection extends StatelessWidget {
   const EditorAnimatedSection(
       {super.key, required this.activeKey, required this.child});
@@ -260,5 +206,29 @@ class EditorSubheader extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: Theme.of(context).colorScheme.primary,
                 fontWeight: FontWeight.w600)),
+      );
+}
+
+class EditorSwitchField extends StatelessWidget {
+  const EditorSwitchField({
+    super.key,
+    required this.title,
+    required this.description,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String description;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        statesController: SplitListRow.statesOf(context),
+        title: Text(title),
+        subtitle: Text(description),
+        value: value,
+        onChanged: onChanged,
       );
 }
