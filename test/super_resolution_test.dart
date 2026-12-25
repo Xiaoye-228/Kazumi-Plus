@@ -208,4 +208,40 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
   });
+
+  test('restore-only mode uses bundled S-model shaders', () {
+    expect(mpvAnime4KShadersSharpen, ['Anime4K_Restore_CNN_S.glsl']);
+    expect(mpvAnime4KShadersSharpenCompute, [
+      'Anime4K_Restore_CNN_S_Compute.glsl',
+    ]);
+    expect(mpvAnime4KShadersSharpenComputeMobile, [
+      'Anime4K_Restore_CNN_S_Compute_Mobile.glsl',
+    ]);
+    for (final chain in [
+      mpvAnime4KShadersSharpen,
+      mpvAnime4KShadersSharpenCompute,
+      mpvAnime4KShadersSharpenComputeMobile,
+    ]) {
+      for (final name in chain) {
+        final file = File('assets/shaders/$name');
+        expect(file.existsSync(), isTrue, reason: name);
+        if (name.contains('_Compute')) {
+          expect(file.readAsStringSync(), contains('//!COMPUTE'));
+        }
+      }
+    }
+  });
+
+  testWidgets('restore-only mode can be selected and applied', (tester) async {
+    SuperResolutionSelection? selection;
+    await openDialog(tester, result: (value) => selection = value);
+    expect(find.text('仅锐化'), findsOneWidget);
+    await tester.tap(find.text('仅锐化'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(selection?.$1, SuperResolutionMode.sharpen);
+    expect(selection?.$2, SuperResolutionShader.fragment);
+    expect(tester.takeException(), isNull);
+  });
 }
