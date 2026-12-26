@@ -673,7 +673,7 @@ class PluginCatalogViewState extends State<PluginCatalogView> {
                       item.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: text.titleLarge
+                      style: text.titleMedium
                           ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
