@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
+import 'package:kazumi/pages/player/controller/player_volume_balance.dart';
 import 'package:kazumi/pages/player/super_resolution_dialog.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/pages/player/player_pointer_interaction.dart';
@@ -914,6 +915,28 @@ class _PlayerItemState extends State<PlayerItem>
     await playerController.setShader(mode);
   }
 
+  Future<void> toggleVolumeBalance() async {
+    if (!PlayerVolumeBalance.isSupported) return;
+    final enabled = !playerController.playback.volumeBalanceEnabled;
+    if (enabled &&
+        !PlayerVolumeBalance.allowsVolumeBalance(
+          isAndroid: Platform.isAndroid,
+          lowLatencyAudioEnabled:
+              playerController.playback.androidEnableOpenSLES,
+        )) {
+      if (!mounted) return;
+      KazumiDialog.showToast(message: '请先在播放设置中关闭低延迟音频');
+      return;
+    }
+    final applied = await playerController.setVolumeBalance(enabled);
+    if (!mounted) return;
+    KazumiDialog.showToast(
+      message: applied
+          ? (enabled ? '已开启音量平衡' : '已关闭音量平衡')
+          : '音量平衡设置失败',
+    );
+  }
+
   void handleFullscreen() {
     if (!videoPageController.isPip) {
       unawaited(videoPageController.fullscreen.toggle());
@@ -1488,6 +1511,7 @@ class _PlayerItemState extends State<PlayerItem>
                             handleProgressBarDragEnd: handleProgressBarDragEnd,
                             showSuperResolutionDialog:
                                 showSuperResolutionDialog,
+                            toggleVolumeBalance: toggleVolumeBalance,
                             onNextEpisode: () => handlePreNextEpisode('next'),
                             panelVisibilityController:
                                 _panelVisibilityController,

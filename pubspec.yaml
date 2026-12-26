@@ -1,7 +1,7 @@
 name: kazumi
 description: "A new Flutter project."
 publish_to: "none"
-version: 2.7.0+20700
+version: 2.7.1+20701
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
@@ -125,6 +125,17 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.3
   msix: ^3.16.12
 
+hooks:
+  user_defines:
+    media_kit:
+      source: local
+      library-directory: native
+
+# Patched only to load target-specific native builds for volume balance.
+dependency_overrides:
+  media_kit:
+    path: third_party/media_kit
+
 flutter_launcher_icons:
   android: true
   ios: true
@@ -174,6 +185,7 @@ flutter:
     - assets/cert/
     - licenses/ech_http/
     - licenses/media3/
+    - licenses/mpv-ffmpeg/
   fonts:
     - family: MI_Sans_Regular
       fonts:

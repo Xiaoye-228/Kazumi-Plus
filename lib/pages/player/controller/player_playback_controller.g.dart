@@ -25,6 +25,24 @@ mixin _$PlayerPlaybackController on _PlayerPlaybackController, Store {
     });
   }
 
+  late final _$volumeBalanceEnabledAtom = Atom(
+      name: '_PlayerPlaybackController.volumeBalanceEnabled',
+      context: context);
+
+  @override
+  bool get volumeBalanceEnabled {
+    _$volumeBalanceEnabledAtom.reportRead();
+    return super.volumeBalanceEnabled;
+  }
+
+  @override
+  set volumeBalanceEnabled(bool value) {
+    _$volumeBalanceEnabledAtom.reportWrite(
+        value, super.volumeBalanceEnabled, () {
+      super.volumeBalanceEnabled = value;
+    });
+  }
+
   late final _$volumeAtom =
       Atom(name: '_PlayerPlaybackController.volume', context: context);
 
@@ -220,6 +238,7 @@ mixin _$PlayerPlaybackController on _PlayerPlaybackController, Store {
   String toString() {
     return '''
 superResolutionMode: ${superResolutionMode},
+volumeBalanceEnabled: ${volumeBalanceEnabled},
 volume: ${volume},
 loading: ${loading},
 playing: ${playing},

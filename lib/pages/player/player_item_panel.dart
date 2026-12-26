@@ -11,6 +11,7 @@ import 'package:kazumi/bean/widget/play_pause_icon.dart';
 import 'package:kazumi/pages/player/player_adjustment_hud.dart';
 import 'package:kazumi/pages/player/danmaku_destination_sheet.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
+import 'package:kazumi/pages/player/controller/player_volume_balance.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
@@ -47,6 +48,7 @@ class PlayerItemPanel extends StatefulWidget {
     required this.handleProgressBarDragStart,
     required this.handleProgressBarDragEnd,
     required this.showSuperResolutionDialog,
+    required this.toggleVolumeBalance,
     required this.panelVisibilityController,
     this.onToggleSidePanel,
     required this.keyboardFocus,
@@ -74,6 +76,7 @@ class PlayerItemPanel extends StatefulWidget {
   final VoidCallback handleProgressBarDragStart;
   final void Function(bool cancelled) handleProgressBarDragEnd;
   final VoidCallback showSuperResolutionDialog;
+  final Future<void> Function() toggleVolumeBalance;
   final AnimationController panelVisibilityController;
   final FocusNode keyboardFocus;
   final PlayerPanelHold Function() acquirePlayerPanelHold;
@@ -678,6 +681,22 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
         label: '弹幕设置',
       );
 
+  Widget get _volumeBalanceMenuItem => Observer(
+        builder: (context) {
+          final enabled = playerController.playback.volumeBalanceEnabled;
+          return KazumiMenuItem(
+            onPressed: () => unawaited(widget.toggleVolumeBalance()),
+            label: '音量平衡（实验性功能）',
+            leadingIcon: Icon(
+              enabled
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
+            ),
+            selected: enabled,
+          );
+        },
+      );
+
   Widget get _wideControls => Row(children: [
         if (isDesktop()) Expanded(child: _desktopDanmakuControls),
         if (!isDesktop()) ...[
@@ -889,6 +908,8 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                   );
                 },
                 menuChildren: [
+                  if (PlayerVolumeBalance.isSupported)
+                    _volumeBalanceMenuItem,
                   if (compact) ...[
                     SubmenuButton(
                         menuChildren: _aspectRatioItems,

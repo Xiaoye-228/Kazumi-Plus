@@ -14,7 +14,7 @@
 > **这不是官方项目。** 与上游作者、官方仓库无关，也**没有向上游提 PR 的打算**。
 > 改动全部由个人需求驱动，按自己手头的源和用法维护，不承诺功能通用性。
 >
-> **AI 修改声明：** 本仓库相对基准提交 `6e7f4ef` 自有的魔改、小修复与文档**由 AI（DeepSeek Harness）完成**；`2.7.0` 另外选择性移植了 `Predidit/Kazumi` 的上游提交，并保留原作者与提交来源。人类提出需求、测试验收和执行发布。
+> **AI 修改声明：** 本仓库相对基准提交 `6e7f4ef` 自有的魔改、小修复与文档**由 AI（DeepSeek Harness）完成**；`2.7.0` 另外选择性移植了 `Predidit/Kazumi` 的上游提交，并保留原作者与提交来源。`2.7.1` 的实验性音量平衡及互斥提示同样由 AI 完成，人类完成 Windows / Android 试听验收。人类提出需求、测试验收和执行发布。
 
 ## 这是什么
 
@@ -45,6 +45,7 @@
 | **默认规则与播放来源** | 规则管理可设置默认规则和「记住播放来源」开关；开启时开始观看按记忆或默认规则自动选源，关闭时直接打开原版来源选择；播放页可从选集面板重新选择来源 |
 | **我的与观看统计** | 全新「我的」页：近 7 天观看柱状图与快捷磁贴；横屏使用宽版、竖屏使用紧凑版；顶部「设置」统一进入其余设置 |
 | **超分辨率** | 新增 Anime4K「仅锐化」档位，使用 S 模型修复画面但不放大分辨率；保留原有效率档与质量档 |
+| **音量平衡（实验性功能）** | 实时动态均衡整条音轨的响度，安静处适当提高、响亮处适当降低；默认关闭，Windows x64 与 Android arm64 可用，Android 与「低延迟音频」互斥 |
 | **同步与备份** | 扩展 Bangumi Token / 网页会话登录与追番冲突处理；WebDAV 兼容多个 `WWW-Authenticate` 认证挑战，可选同步历史、收藏、弹幕屏蔽词及备份账号信息，支持本机 / 云端 / 最近更新冲突偏好，另有本地备份与恢复 |
 | **独立 Android 包名** | Android 上与官方版并存安装 |
 | **Lanerc专用适配** | 本 fork 内置对应协议适配（详见下方 AI 魔改与修复明细） |
@@ -128,6 +129,14 @@ GitCode 只镜像官方仓库，个人仓库在该选项下回退到 gh-proxy。
 - **「我的」页与依赖**：移植近 7 天观看统计与横竖屏自适应布局，保留本 fork 的「关于软件」文案、按钮样式钩子与网络设置路由；新紧凑页的其余设置统一从右上角「设置」进入。Flutter 最低版本升至 `3.50.4`，`webkit_webview` 升至 `0.1.2`，media-kit 升至 `733f5d6`（含 Darwin libmpv 0.7.0 与 Linux libmpv 新二进制）。
 - **回归测试**：新增 fMP4 下载、WebDAV 多认证头、仅锐化模式、Android 重封装保护及「我的」页统计与布局测试。`2.7.0` 发布前完整测试 1750 项通过、6 项跳过，静态检查无 error / warning。
 
+### 8. 2.7.1 音量平衡（实验性功能）
+
+- 播放设置和播放器菜单新增「音量平衡（实验性功能）」开关，默认关闭。开启后对整条音轨实时调平：安静片段适度提高、响亮片段适度降低；不是人声分离，可能带来泵动或底噪抬升。当前随包本地库只支持 Windows x64 和 Android arm64。
+- 启用时的音频滤镜链为 `lavfi=[dynaudnorm=f=100:g=7:p=0.89:m=5:r=0.18],scaletempo2=max-speed=8`；关闭时恢复原 `scaletempo2=max-speed=8`。
+- **Android 与「低延迟音频」互斥。** 低延迟音频默认开启，此时音量平衡开关置灰不可操作；先手动关闭低延迟音频后，才能开启音量平衡。音量平衡开启后，低延迟音频自动保持关闭且开关置灰；关闭音量平衡后，低延迟音频恢复可选。两者的说明文字都会提示冲突。旧版本若曾同时保存两项为开启，以低延迟音频为准，设置页会显示音量平衡为关闭，并在关闭低延迟时清除失效的音量平衡偏好。
+- Windows x64 的 `libmpv-2.dll` 换成上游完整构建（`v0.42.0-269-gafd386480`，含 `dynaudnorm`）；Android arm64 使用在 Predidit 的构建脚本中增加 `--enable-filter=dynaudnorm` 后重建的 `libmpv.so`。相关来源、哈希与许可见下方「开源组件与许可」。
+- 新增音量平衡定向测试 5 项（配置、持久化、开关和 Android 互斥规则）；完整测试 1755 项通过、6 项跳过，静态检查无 error / warning。Windows x64 与 Android arm64 已由仓库所有者试听确认增益明显。
+
 以上自有改动由 AI 编写；上游移植部分的作者与提交来源以 Git 历史为准。仓库所有者的角色是提出需求、测试验收与执行发布。
 
 ## 安装
@@ -151,6 +160,13 @@ Android 会调用系统安装器，EXE 安装器没有代码签名证书，因�
 
 - Android：准备 Android SDK、JDK（Android 发布工作流使用 JDK 21），当前固定 NDK 为 `28.2.13676358`。
 - Windows：在 Windows 上准备 Visual Studio 的“使用 C++ 的桌面开发”工作负载及 Windows SDK。
+
+Windows x64 如需启用实验性音量平衡，还要将上游完整 libmpv 的 `libmpv-2.dll` 放到 `native/windows_x64/`。
+该文件约 118 MiB，超过 GitHub 普通 Git 的单文件 100 MiB 限制，所以源码仓库不提交它（本地构建和发布 ZIP / EXE 中包含）。
+可从 [shinchiro/mpv-winbuild-cmake 的 20261210 版本](https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261210) 下载
+`mpv-dev-x86_64-20261210-git-afd386480c.7z`，解压出 `libmpv-2.dll`；其 SHA-256 应为
+`0cdea144d82472c0fa7b74e6184d30cbea123d2bcad9f4f8dec9bded4fccb62a`。Android arm64 所需的带 `dynaudnorm` 的
+`libmpv.so` 已放在 `native/android_arm64/`。缺失 Windows 完整库时会回退到上游精简库，音量平衡在 Windows 上不可用。
 
 弹弹play 与 Bangumi 镜像接口的签名凭据通过以下四个 `--dart-define` 注入；
 凭据读取代码使用 `String.fromEnvironment`，默认值为空。未提供凭据时，相关接口可能不可用。
@@ -189,6 +205,18 @@ flutter build windows --release `
 产物位于 `build/windows/x64/runner/Release/`，分发时需保留整个目录。
 如需生成 MSIX，可在 Windows 构建完成后运行 `dart run msix:create`；当前配置不自动签名，
 生成可安装、可覆盖升级的 MSIX 还需配置相应的签名证书。
+
+## 开源组件与许可
+
+本项目自身代码基于 **GNU GPL v3.0** 授权，完整文本见 [`LICENSE`](LICENSE)；Flutter/Dart 依赖的许可也可在应用内「关于软件 → 开源许可」查看。`2.7.1` 的音量平衡额外随包分发了下面这些原生组件：
+
+| 组件 | 用途与版本 | 许可与声明 |
+|---|---|---|
+| [FFmpeg](https://github.com/FFmpeg/FFmpeg) `libavfilter` 的 `dynaudnorm` | 实时动态音量平衡；Android 库内报告 `LGPL-3.0-or-later`；Windows 完整构建启用 `--enable-gpl --enable-version3`，随包 FFmpeg 为 `GPL-3.0-or-later` | 默认许可为 LGPL-2.1-or-later；具体构建以对应源码与许可文本为准 |
+| [mpv / libmpv](https://github.com/mpv-player/mpv) | 播放引擎；Windows 来自 [shinchiro/mpv-winbuild-cmake 20261210](https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261210)（`v0.42.0-269-gafd386480`，未修改）；Android 来自 [Predidit/libmpv-android-video-build](https://github.com/Predidit/libmpv-android-video-build) 重建版（`v0.41.0-1153-gc3ac7f395-dirty`） | mpv 默认 GPL-2.0-or-later（部分构建可为 LGPL-2.1-or-later）；Android 构建脚本为 MIT |
+| [media_kit](https://github.com/media-kit/media-kit) | libmpv 的 Flutter 封装，使用 Predidit fork `733f5d6b87fdec8773bd13b89225cbd54df2ccc3` 的本地副本 | MIT；本地副本的 `LICENSE` 随 Flutter 许可页提供 |
+
+原生库的完整来源说明、对应源码链接、二进制 SHA-256 和许可文本见 [`licenses/mpv-ffmpeg/NOTICE.md`](licenses/mpv-ffmpeg/NOTICE.md) 及同目录下的 `mpv-*`、`FFmpeg-*` 文件；这些文本也已注册到应用内开源许可页。Windows 完整版 libmpv 依赖系统中的 Vulkan 运行库（`vulkan-1.dll`）。分发本仓库构建产物时，请保留 `LICENSE`、`licenses/mpv-ffmpeg/` 以及本节的来源说明，并遵守 GPL/LGPL 对对应源码和许可证保留的要求。本项目不是法律意见书；如再分发，请自行确认所用构建的完整许可与源码提供方式。
 
 ## 免责声明
 

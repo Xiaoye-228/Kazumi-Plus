@@ -91,3 +91,6 @@ android/build/reports/problems/
 
 # DSH 会话目录（handoffs 等运行时产物）
 /.dsh/
+
+# Windows 完整 libmpv 超过 GitHub 单文件 100 MiB 限制，构建前按 README 下载。
+/native/windows_x64/libmpv-2.dll

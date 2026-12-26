@@ -561,6 +561,11 @@ class SettingsKeys {
     1,
     group: SettingGroup.player,
   );
+  static const volumeBalanceEnabled = SettingKey<bool>(
+    'volumeBalanceEnabled',
+    false,
+    group: SettingGroup.player,
+  );
   static const playerDisableAnimations = SettingKey<bool>(
     _SettingBoxKey.playerDisableAnimations,
     false,
@@ -901,6 +906,7 @@ class SettingsKeys {
     androidFullscreenSensorLandscape,
     defaultSuperResolutionMode,
     superResolutionShader,
+    volumeBalanceEnabled,
     playerDisableAnimations,
     playerLogLevel,
     timelineNotShowAbandonedBangumis,

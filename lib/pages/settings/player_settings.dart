@@ -6,6 +6,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
+import 'package:kazumi/pages/player/controller/player_volume_balance.dart';
 import 'package:kazumi/pages/settings/low_memory_mode_settings.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -37,6 +38,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
   late bool privateMode;
   late bool playerDebugMode;
   late bool playerDisableAnimations;
+  late bool volumeBalanceEnabled;
   late bool forceAdBlocker;
   late bool autoPlayNext;
   late bool backgroundPlayback;
@@ -76,6 +78,13 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
         GStorage.getSetting<bool>(SettingsKeys.backgroundPlayback);
     playerDisableAnimations =
         GStorage.getSetting<bool>(SettingsKeys.playerDisableAnimations);
+    final requestedVolumeBalance =
+        GStorage.getSetting<bool>(SettingsKeys.volumeBalanceEnabled);
+    volumeBalanceEnabled = PlayerVolumeBalance.resolveVolumeBalance(
+      requested: requestedVolumeBalance,
+      isAndroid: Platform.isAndroid,
+      lowLatencyAudioEnabled: androidEnableOpenSLES,
+    );
     forceAdBlocker = GStorage.getSetting<bool>(SettingsKeys.forceAdBlocker);
     playerLogLevel = GStorage.getSetting<int>(SettingsKeys.playerLogLevel);
 
@@ -95,7 +104,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
     final bool shouldReset = await KazumiDialog.show<bool>(
           builder: (context) => AlertDialog(
             title: const Text('恢复默认播放设置'),
-            content: const Text('播放设置、硬件解码器、视频渲染器和超分辨率设置将恢复为默认值。'),
+            content: const Text('播放设置、硬件解码器、视频渲染器、超分辨率和音量平衡设置将恢复为默认值。'),
             actions: [
               TextButton(
                 onPressed: () => KazumiDialog.dismiss(popWith: false),
@@ -321,15 +330,40 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 SettingsTile.switchTile(
                   leading: Icons.graphic_eq_rounded,
                   onToggle: (value) async {
-                    androidEnableOpenSLES = value ?? !androidEnableOpenSLES;
+                    if (!PlayerVolumeBalance.allowsLowLatencyAudio(
+                      isAndroid: Platform.isAndroid,
+                      volumeBalanceEnabled: volumeBalanceEnabled,
+                    )) {
+                      return;
+                    }
+                    final next = value ?? !androidEnableOpenSLES;
+                    if (!next &&
+                        GStorage.getSetting<bool>(
+                          SettingsKeys.volumeBalanceEnabled,
+                        )) {
+                      // Older builds allowed both switches. Clearing the stale
+                      // preference here keeps it from returning after restart.
+                      await GStorage.putSetting<bool>(
+                        SettingsKeys.volumeBalanceEnabled,
+                        false,
+                      );
+                    }
+                    androidEnableOpenSLES = next;
                     await GStorage.putSetting<bool>(
                         SettingsKeys.androidEnableOpenSLES,
                         androidEnableOpenSLES);
+                    if (!mounted) return;
                     setState(() {});
                   },
                   title: Text('低延迟音频'),
-                  description: Text('启用OpenSLES音频输出以降低延时'),
+                  description: Text(
+                    '启用 OpenSLES 音频输出以降低延时；与音量平衡（实验性功能）冲突，二者不能同时开启',
+                  ),
                   initialValue: androidEnableOpenSLES,
+                  enabled: PlayerVolumeBalance.allowsLowLatencyAudio(
+                    isAndroid: Platform.isAndroid,
+                    volumeBalanceEnabled: volumeBalanceEnabled,
+                  ),
                 ),
               ],
               SettingsTile(
@@ -339,6 +373,34 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 },
                 title: Text('超分辨率'),
               ),
+              if (PlayerVolumeBalance.isSupported)
+                SettingsTile.switchTile(
+                  leading: Icons.graphic_eq_rounded,
+                  onToggle: (value) async {
+                    if (!PlayerVolumeBalance.allowsVolumeBalance(
+                      isAndroid: Platform.isAndroid,
+                      lowLatencyAudioEnabled: androidEnableOpenSLES,
+                    )) {
+                      return;
+                    }
+                    volumeBalanceEnabled = value ?? !volumeBalanceEnabled;
+                    await GStorage.putSetting<bool>(
+                      SettingsKeys.volumeBalanceEnabled,
+                      volumeBalanceEnabled,
+                    );
+                    if (!mounted) return;
+                    setState(() {});
+                  },
+                  title: Text('音量平衡（实验性功能）'),
+                  description: Text(
+                    '自动均衡整条音轨的响度，安静处适度提高、响亮处适度降低；与低延迟音频冲突，二者不能同时开启',
+                  ),
+                  initialValue: volumeBalanceEnabled,
+                  enabled: PlayerVolumeBalance.allowsVolumeBalance(
+                    isAndroid: Platform.isAndroid,
+                    lowLatencyAudioEnabled: androidEnableOpenSLES,
+                  ),
+                ),
             ],
           ),
           SettingsSection(

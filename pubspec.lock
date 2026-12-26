@@ -1050,11 +1050,9 @@ packages:
   media_kit:
     dependency: "direct main"
     description:
-      path: media_kit
-      ref: "733f5d6b87fdec8773bd13b89225cbd54df2ccc3"
-      resolved-ref: "733f5d6b87fdec8773bd13b89225cbd54df2ccc3"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
+      path: "third_party/media_kit"
+      relative: true
+    source: path
     version: "1.1.11"
   media_kit_video:
     dependency: "direct main"

@@ -8,6 +8,7 @@ import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/pages/player/controller/player_debug_controller.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
+import 'package:kazumi/pages/player/controller/player_volume_balance.dart';
 import 'package:kazumi/services/shaders/shader_asset_service.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -101,6 +102,10 @@ abstract class _PlayerPlaybackController with Store {
   /// Current super-resolution mode
   @observable
   SuperResolutionMode superResolutionMode = SuperResolutionMode.off;
+
+  /// Whether the global volume-balance preference is applied to this player.
+  @observable
+  bool volumeBalanceEnabled = false;
 
   @observable
   double volume = -1;
@@ -276,6 +281,13 @@ abstract class _PlayerPlaybackController with Store {
     androidEnableOpenSLES = GStorage.getSetting(
       SettingsKeys.androidEnableOpenSLES,
     );
+    volumeBalanceEnabled =
+        PlayerVolumeBalance.isSupported &&
+        PlayerVolumeBalance.resolveVolumeBalance(
+          requested: GStorage.getSetting(SettingsKeys.volumeBalanceEnabled),
+          isAndroid: Platform.isAndroid,
+          lowLatencyAudioEnabled: androidEnableOpenSLES,
+        );
     hardwareDecoder = GStorage.getSetting(SettingsKeys.hardwareDecoder);
     autoPlay = GStorage.getSetting(SettingsKeys.autoPlay);
     playerDebugMode = GStorage.getSetting(SettingsKeys.playerDebugMode);
@@ -334,7 +346,10 @@ abstract class _PlayerPlaybackController with Store {
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);
       }
-      await pp.setProperty("af", "scaletempo2=max-speed=8");
+      await pp.setProperty(
+        "af",
+        PlayerVolumeBalance.audioFilter(enabled: volumeBalanceEnabled),
+      );
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);
       }
@@ -546,6 +561,60 @@ abstract class _PlayerPlaybackController with Store {
       superResolutionMode = mode;
     } catch (e) {
       KazumiLogger().w('PlayerController: failed to set shader', error: e);
+    }
+  }
+
+  /// Enables or disables real-time loudness balancing on the current player.
+  ///
+  /// The preference is persisted by [PlayerController]; this method only
+  /// applies the corresponding audio-filter chain and reports success.
+  Future<bool> setVolumeBalance(bool enabled, {Player? player}) async {
+    if (!PlayerVolumeBalance.isSupported) return false;
+    if (enabled &&
+        !PlayerVolumeBalance.allowsVolumeBalance(
+          isAndroid: Platform.isAndroid,
+          lowLatencyAudioEnabled: androidEnableOpenSLES,
+        )) {
+      return false;
+    }
+    final currentPlayer = player ?? mediaPlayer;
+    if (currentPlayer == null || !isCurrentPlayer(currentPlayer)) {
+      volumeBalanceEnabled = enabled;
+      return true;
+    }
+    final previous = volumeBalanceEnabled;
+    try {
+      final pp = currentPlayer.platform as NativePlayer;
+      await pp.waitForPlayerInitialization;
+      await pp.waitForVideoControllerInitializationIfAttached;
+      if (!isCurrentPlayer(currentPlayer)) return false;
+      await pp.setProperty(
+        'af',
+        PlayerVolumeBalance.audioFilter(enabled: enabled),
+      );
+      final appliedFilter = await pp.getProperty('af');
+      final hasNormalizer = appliedFilter.contains('dynaudnorm');
+      if (hasNormalizer != enabled) {
+        throw StateError('Unexpected audio filter chain: $appliedFilter');
+      }
+      if (!isCurrentPlayer(currentPlayer)) return false;
+      volumeBalanceEnabled = enabled;
+      return true;
+    } catch (e) {
+      KazumiLogger().w(
+        'PlayerController: failed to set volume balance',
+        error: e,
+      );
+      try {
+        if (isCurrentPlayer(currentPlayer)) {
+          final pp = currentPlayer.platform as NativePlayer;
+          await pp.setProperty(
+            'af',
+            PlayerVolumeBalance.audioFilter(enabled: previous),
+          );
+        }
+      } catch (_) {}
+      return false;
     }
   }
 

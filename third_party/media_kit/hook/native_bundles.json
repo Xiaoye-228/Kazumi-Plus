@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "bundles": {
+    "android_arm64": {
+      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.2/default-arm64-v8a.jar",
+      "sha256": "3daf92f3c678f992f9ab27977135a6e76c5a2567656ebe5c3363df1c713992d7",
+      "format": "zip",
+      "root": "lib/arm64-v8a",
+      "library": "libmpv.so"
+    },
+    "android_arm": {
+      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.2/default-armeabi-v7a.jar",
+      "sha256": "cb1030dd5ddcbe6beb5cd0c922a44797fdf2121282b11a12922a7fe0f65e4ff2",
+      "format": "zip",
+      "root": "lib/armeabi-v7a",
+      "library": "libmpv.so"
+    },
+    "android_x64": {
+      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.2/default-x86_64.jar",
+      "sha256": "2504eb12c2c5674cec0b7df9ad36739967593f830cd218b9c8dc70cfdef7dcb1",
+      "format": "zip",
+      "root": "lib/x86_64",
+      "library": "libmpv.so"
+    },
+    "android_ia32": {
+      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.2/default-x86.jar",
+      "sha256": "90b7a3315be20ab7963f7083d61c5ba9700a366b3bc51b5c65ffc48f96aa1f6d",
+      "format": "zip",
+      "root": "lib/x86",
+      "library": "libmpv.so"
+    },
+    "windows_arm64": {
+      "url": "https://github.com/Predidit/libmpv-win32-video-cmake/releases/download/202612130251/mpv-dev-aarch64-20261213-git-1eb941f.zip",
+      "sha256": "6afabf5bc953583401152f6996f4a42e9c731fcd4eb652c013cbf6521db010ca",
+      "format": "zip",
+      "library": "libmpv-2.dll"
+    },
+    "windows_x64": {
+      "url": "https://github.com/Predidit/libmpv-win32-video-cmake/releases/download/202612130251/mpv-dev-x86_64-20261213-git-1eb941f.7z",
+      "sha256": "d45ed98f2d4083c3b62200df49d8704e4818024ecd033ea2d284b395c35524f6",
+      "format": "7z",
+      "library": "libmpv-2.dll"
+    },
+    "linux_x64": {
+      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261224/libmpv_x86_64.zip",
+      "sha256": "dbfa5e2946c5351b153bd44ab9f9cf2115060843b0f7ea3ebee58713a9e3a0bb",
+      "format": "zip",
+      "library": "libmpv.so.2"
+    },
+    "linux_arm64": {
+      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261224/libmpv_aarch64.zip",
+      "sha256": "497376986ba04e9817fffc9b4316583cf08fbf682881ea2a53e397017a178b3b",
+      "format": "zip",
+      "library": "libmpv.so.2"
+    },
+    "ios_arm64": {
+      "url": "https://github.com/Predidit/libmpv-darwin-build/releases/download/0.7.0/libmpv-xcframeworks_0.7.0_ios-universal-video-default.tar.gz",
+      "sha256": "4788eba1c30866e7756d6f3470231c6082585214bcff738322d82cdf3d9a7473",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "ios_x64": {
+      "url": "https://github.com/Predidit/libmpv-darwin-build/releases/download/0.7.0/libmpv-xcframeworks_0.7.0_ios-universal-video-default.tar.gz",
+      "sha256": "4788eba1c30866e7756d6f3470231c6082585214bcff738322d82cdf3d9a7473",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "macos_arm64": {
+      "url": "https://github.com/Predidit/libmpv-darwin-build/releases/download/0.7.0/libmpv-xcframeworks_0.7.0_macos-universal-video-default.tar.gz",
+      "sha256": "9578ace92a2d6e79198dccd9e012c18e66b009211c2e5b0f24e84dd6d9b7bca7",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "macos_x64": {
+      "url": "https://github.com/Predidit/libmpv-darwin-build/releases/download/0.7.0/libmpv-xcframeworks_0.7.0_macos-universal-video-default.tar.gz",
+      "sha256": "9578ace92a2d6e79198dccd9e012c18e66b009211c2e5b0f24e84dd6d9b7bca7",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "ohos_arm64": {
+      "url": "https://github.com/ErBWs/libmpv-ohos-build/releases/download/20260811/libmpv_aarch64.zip",
+      "sha256": "2bfb9844a7552c450694581b315b26cdf6202eaa57724e9f70f3facfad75163b",
+      "format": "zip",
+      "library": "libmpv.so"
+    }
+  }
+}

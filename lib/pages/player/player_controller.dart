@@ -13,6 +13,7 @@ import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
 import 'package:kazumi/pages/player/controller/player_panel_controller.dart';
 import 'package:kazumi/pages/player/controller/player_playback_controller.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
+import 'package:kazumi/pages/player/controller/player_volume_balance.dart';
 import 'package:kazumi/pages/player/controller/player_syncplay_controller.dart';
 import 'package:kazumi/pages/player/controller/player_screenshot_controller.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -323,6 +324,21 @@ class PlayerController implements Disposable {
 
   Future<void> setShader(SuperResolutionMode mode, {Player? player}) async {
     await playback.setShader(mode, player: player);
+  }
+
+  Future<bool> setVolumeBalance(bool enabled) async {
+    if (!PlayerVolumeBalance.isSupported) return false;
+    if (enabled &&
+        !PlayerVolumeBalance.allowsVolumeBalance(
+          isAndroid: Platform.isAndroid,
+          lowLatencyAudioEnabled: playback.androidEnableOpenSLES,
+        )) {
+      return false;
+    }
+    final applied = await playback.setVolumeBalance(enabled);
+    if (!applied) return false;
+    await GStorage.putSetting<bool>(SettingsKeys.volumeBalanceEnabled, enabled);
+    return true;
   }
 
   Future<void> setPlaybackSpeed(double playerSpeed) async {
