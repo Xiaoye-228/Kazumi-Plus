@@ -95,7 +95,6 @@ abstract final class _RuleEditorText {
   static const authTokenHeader = '令牌请求头名称';
   static const authTokenPrefix = '令牌前缀';
   static const authTokenPrefixHelper = '例如「Bearer 」（末尾有一个空格）。令牌已自带前缀时留空。';
-  static const groupBehavior = '行为设置';
   static const groupNetwork = '网络设置';
   static const groupAntiCrawler = '反反爬虫';
 
@@ -799,7 +798,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
               body: CustomScrollView(controller: _formScroll, slivers: [
                 appBar,
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
                   sliver: SliverToBoxAdapter(child: _buildForm()),
                 ),
               ]),
@@ -942,7 +941,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   }
 
   List<Widget> _buildBasicGroups() => [
-        ContentSection.group(title: '规则信息', children: [
+        SplitListGroup(children: [
           EditorTextField(
               controller: nameController, label: _RuleEditorText.ruleName),
           EditorTextField(
@@ -972,7 +971,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   List<Widget> _buildSearchGroups() {
     final api = searchMode == RuleMode.api;
     return [
-      ContentSection.group(title: '请求', children: [
+      SplitListGroup(children: [
         _buildModeField(
           label: _RuleEditorText.searchRuleType,
           value: searchMode,
@@ -995,7 +994,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     );
     if (chapterMode != RuleMode.api) {
       return [
-        ContentSection.group(title: '解析线路', children: [
+        SplitListGroup(children: [
           modeField,
           EditorTextField(
             controller: chapterRoadsController,
@@ -1016,10 +1015,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
       ];
     }
     return [
-      ContentSection.group(
-        title: '请求',
-        children: [modeField, ..._buildApiChapterRequest()],
-      ),
+      SplitListGroup(children: [modeField, ..._buildApiChapterRequest()]),
       ContentSection.group(title: '解析线路', children: _buildApiChapterParsing()),
       ContentSection.group(title: '播放页', children: [
         EditorTextField(
@@ -1057,7 +1053,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   }
 
   List<Widget> _buildAdvancedGroups() => [
-        ContentSection.group(title: _RuleEditorText.groupBehavior, children: [
+        SplitListGroup(children: [
           EditorSwitchField(
             title: _RuleEditorText.adBlocker,
             description: _RuleEditorText.adBlockerDesc,

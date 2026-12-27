@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/player/low_memory_mode.dart';
@@ -51,11 +50,10 @@ class _LowMemoryModeSettingsPageState extends State<LowMemoryModeSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('低内存模式'),
-      body: _ModeBuilder(builder: (context, mode, isMetered) {
-        return SettingsList(
-          sections: [
+    return _ModeBuilder(builder: (context, mode, isMetered) {
+      return SettingsListPage(
+        title: '低内存模式',
+        sections: [
             RadioGroup<LowMemoryMode>(
               groupValue: mode,
               onChanged: _selectMode,
@@ -81,10 +79,9 @@ class _LowMemoryModeSettingsPageState extends State<LowMemoryModeSettingsPage> {
                 ),
               ),
             ),
-          ],
-        );
-      }),
-    );
+        ],
+      );
+    });
   }
 }
 

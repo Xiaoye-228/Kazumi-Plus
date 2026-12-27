@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
 import 'package:kazumi/pages/player/controller/player_volume_balance.dart';
@@ -289,10 +288,9 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('播放设置'),
-      body: SettingsList(
-        sections: [
+    return SettingsListPage(
+      title: '播放设置',
+      sections: [
           SettingsSection(
             title: Text('解码与渲染'),
             tiles: [
@@ -657,8 +655,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               ),
             ],
           ),
-        ],
-      ),
+      ],
     );
   }
 }

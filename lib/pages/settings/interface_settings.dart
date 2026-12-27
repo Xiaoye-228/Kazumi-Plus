@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
@@ -69,10 +68,9 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: Text('界面设置'),
-      body: SettingsList(
-        sections: [
+    return SettingsListPage(
+      title: '界面设置',
+      sections: [
           SettingsSection(title: Text('启动'), tiles: [
             SettingsDropdownTile<String>(
               leading: Icons.home_rounded,
@@ -165,8 +163,7 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
                 ),
               ],
             ),
-        ],
-      ),
+      ],
     );
   }
 }

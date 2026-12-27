@@ -38,8 +38,8 @@ class _SettingsDropdownTileState<T> extends State<SettingsDropdownTile<T>> {
   Widget build(BuildContext context) {
     final enabled = widget.enabled && widget.options.isNotEmpty;
     return SettingsTile(
-      leading: widget.leading,
       title: widget.title,
+      leading: widget.leading,
       description: widget.description,
       enabled: enabled,
       onPressed: (_) =>
