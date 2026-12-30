@@ -26,15 +26,15 @@ class PluginDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SettingsDetailScaffold(
-        title: const SizedBox.shrink(),
-        body: SingleChildScrollView(
-          child: PluginDetailView(
-            name: name,
-            controller: controller,
-            onDeleted: context.pop,
-          ),
-        ),
-      );
+    title: const SizedBox.shrink(),
+    body: SingleChildScrollView(
+      child: PluginDetailView(
+        name: name,
+        controller: controller,
+        onDeleted: context.pop,
+      ),
+    ),
+  );
 }
 
 class PluginDetailView extends StatefulWidget {
@@ -43,11 +43,13 @@ class PluginDetailView extends StatefulWidget {
     required this.name,
     required this.controller,
     this.onDeleted,
+    this.onRulePreferencesChanged,
   });
 
   final String name;
   final PluginsController controller;
   final VoidCallback? onDeleted;
+  final VoidCallback? onRulePreferencesChanged;
 
   @override
   State<PluginDetailView> createState() => _PluginDetailViewState();
@@ -74,8 +76,8 @@ class _PluginDetailViewState extends State<PluginDetailView> {
 
   Future<void> _toggleDefaultRule(Plugin plugin) async {
     final current = RulePlaybackPreferences.defaultRuleName;
-    final isDefault = current != null &&
-        pluginNameKey(current) == pluginNameKey(plugin.name);
+    final isDefault =
+        current != null && pluginNameKey(current) == pluginNameKey(plugin.name);
     try {
       if (isDefault) {
         await RulePlaybackPreferences.clearDefaultRuleName();
@@ -84,6 +86,7 @@ class _PluginDetailViewState extends State<PluginDetailView> {
       }
       if (!mounted) return;
       setState(() {});
+      widget.onRulePreferencesChanged?.call();
       KazumiDialog.showToast(
         message: isDefault ? '已取消默认规则' : '已将「${plugin.name}」设为默认规则',
       );
@@ -95,58 +98,64 @@ class _PluginDetailViewState extends State<PluginDetailView> {
   }
 
   @override
-  Widget build(BuildContext context) => Observer(builder: (context) {
-        final plugin = _controller.pluginNamed(widget.name);
-        if (plugin == null) return const SizedBox.shrink();
-        final updatable = _controller.pluginUpdateStatus(plugin) ==
-            PluginUpdateAvailability.updatable;
-        final latest = updatable
-            ? _controller.catalogItemNamed(plugin.name)?.version
-            : null;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildIdentity(plugin),
-                  const SizedBox(height: 28),
-                  _buildActions(plugin, updatable),
-                  const SizedBox(height: 28),
-                  _buildFacts(plugin, latest),
-                  const SizedBox(height: 28),
-                  _buildSettings(plugin),
-                ],
-              ),
+  Widget build(BuildContext context) => Observer(
+    builder: (context) {
+      final plugin = _controller.pluginNamed(widget.name);
+      if (plugin == null) return const SizedBox.shrink();
+      final updatable =
+          _controller.pluginUpdateStatus(plugin) ==
+          PluginUpdateAvailability.updatable;
+      final latest = updatable
+          ? _controller.catalogItemNamed(plugin.name)?.version
+          : null;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildIdentity(plugin),
+                const SizedBox(height: 28),
+                _buildActions(plugin, updatable),
+                const SizedBox(height: 28),
+                _buildFacts(plugin, latest),
+                const SizedBox(height: 28),
+                _buildSettings(plugin),
+              ],
             ),
           ),
-        );
-      });
+        ),
+      );
+    },
+  );
 
   Widget _buildIdentity(Plugin plugin) {
     final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Column(children: [
-      RuleAvatar(name: plugin.name, size: 128),
-      const SizedBox(height: 20),
-      Text(
-        plugin.name,
-        textAlign: TextAlign.center,
-        style: (embedded ? text.headlineSmall : text.displaySmall)
-            ?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      if (plugin.baseUrl.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        SelectableText(
-          ruleHostOf(plugin.baseUrl),
+    return Column(
+      children: [
+        RuleAvatar(name: plugin.name, size: 128),
+        const SizedBox(height: 20),
+        Text(
+          plugin.name,
           textAlign: TextAlign.center,
-          style: text.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+          style: (embedded ? text.headlineSmall : text.displaySmall)?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
+        if (plugin.baseUrl.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          SelectableText(
+            ruleHostOf(plugin.baseUrl),
+            textAlign: TextAlign.center,
+            style: text.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ],
       ],
-    ]);
+    );
   }
 
   Widget _buildActions(Plugin plugin, bool updatable) {
@@ -154,11 +163,13 @@ class _PluginDetailViewState extends State<PluginDetailView> {
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
     final style = StateActionButton.styleOf(context, medium: true).copyWith(
       visualDensity: VisualDensity.standard,
-      padding:
-          const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12),
+      ),
     );
     final defaultName = RulePlaybackPreferences.defaultRuleName;
-    final isDefault = defaultName != null &&
+    final isDefault =
+        defaultName != null &&
         pluginNameKey(defaultName) == pluginNameKey(plugin.name);
     Widget button(
       String label,
@@ -177,8 +188,8 @@ class _PluginDetailViewState extends State<PluginDetailView> {
           icon: busy
               ? const LoadingIndicator(size: 24)
               : largeText
-                  ? null
-                  : Icon(icon),
+              ? null
+              : Icon(icon),
           label: Text(label),
         ),
       );
@@ -201,36 +212,43 @@ class _PluginDetailViewState extends State<PluginDetailView> {
           isDefault ? Icons.star_rounded : Icons.star_outline_rounded,
           () => _toggleDefaultRule(plugin),
         ),
-        Row(spacing: 8, children: [
-          Expanded(
-            child: button(
-              '测试',
-              Icons.play_arrow_rounded,
-              () =>
-                  context.pushNamed('/settings/plugin/test', arguments: plugin),
-              primary: !updatable,
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: button(
+                '测试',
+                Icons.play_arrow_rounded,
+                () => context.pushNamed(
+                  '/settings/plugin/test',
+                  arguments: plugin,
+                ),
+                primary: !updatable,
+              ),
             ),
-          ),
-          Expanded(
-            child: button(
-              '编辑',
-              Icons.edit_rounded,
-              () => context.pushNamed('/settings/plugin/editor',
-                  arguments: plugin),
+            Expanded(
+              child: button(
+                '编辑',
+                Icons.edit_rounded,
+                () => context.pushNamed(
+                  '/settings/plugin/editor',
+                  arguments: plugin,
+                ),
+              ),
             ),
-          ),
-          MediumIconButton(
-            tooltip: '分享规则',
-            icon: Icons.ios_share_rounded,
-            onPressed: () => showRuleShareDialog(context, plugin),
-          ),
-          MediumIconButton(
-            tooltip: '删除规则',
-            icon: Icons.delete_rounded,
-            foregroundColor: colors.error,
-            onPressed: () => _delete(plugin),
-          ),
-        ]),
+            MediumIconButton(
+              tooltip: '分享规则',
+              icon: Icons.ios_share_rounded,
+              onPressed: () => showRuleShareDialog(context, plugin),
+            ),
+            MediumIconButton(
+              tooltip: '删除规则',
+              icon: Icons.delete_rounded,
+              foregroundColor: colors.error,
+              onPressed: () => _delete(plugin),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -239,7 +257,7 @@ class _PluginDetailViewState extends State<PluginDetailView> {
     final facts = [
       (
         latest == null ? '版本' : '可更新到 $latest',
-        plugin.version.isEmpty ? '未知' : plugin.version
+        plugin.version.isEmpty ? '未知' : plugin.version,
       ),
       ('搜索', RuleModeText.labelOf(plugin.searchMode)),
       ('选集', RuleModeText.labelOf(plugin.chapterMode)),
@@ -290,20 +308,25 @@ class _PluginDetailViewState extends State<PluginDetailView> {
 
   Widget _buildSettings(Plugin plugin) {
     final captcha = plugin.antiCrawlerConfig;
-    return ContentSection.group(title: '播放', children: [
-      _buildOrderRow(plugin),
-      for (final (label, value) in [
-        ('广告过滤', plugin.adBlocker ? '开' : '关'),
-        (
-          '反反爬虫',
-          captcha.enabled ? CaptchaTypeText.labelOf(captcha.captchaType) : '关'
-        ),
-        ('解析器', plugin.useLegacyParser ? '简易' : '现代'),
-        ('User-Agent', plugin.userAgent.isEmpty ? '默认' : plugin.userAgent),
-        ('Referer', plugin.referer.isEmpty ? '默认' : plugin.referer),
-      ])
-        _SettingRow(label: label, value: value),
-    ]);
+    return ContentSection.group(
+      title: '播放',
+      children: [
+        _buildOrderRow(plugin),
+        for (final (label, value) in [
+          ('广告过滤', plugin.adBlocker ? '开' : '关'),
+          (
+            '反反爬虫',
+            captcha.enabled
+                ? CaptchaTypeText.labelOf(captcha.captchaType)
+                : '关',
+          ),
+          ('解析器', plugin.useLegacyParser ? '简易' : '现代'),
+          ('User-Agent', plugin.userAgent.isEmpty ? '默认' : plugin.userAgent),
+          ('Referer', plugin.referer.isEmpty ? '默认' : plugin.referer),
+        ])
+          _SettingRow(label: label, value: value),
+      ],
+    );
   }
 }
 
@@ -327,8 +350,9 @@ class _Fact extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
-    final foreground =
-        highlighted ? colors.onPrimaryContainer : colors.onSurface;
+    final foreground = highlighted
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
     return MergeSemantics(
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -348,8 +372,9 @@ class _Fact extends StatelessWidget {
           children: [
             Text(
               label,
-              style: text.labelMedium
-                  ?.copyWith(color: foreground.withValues(alpha: 0.8)),
+              style: text.labelMedium?.copyWith(
+                color: foreground.withValues(alpha: 0.8),
+              ),
             ),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -382,25 +407,31 @@ class _SettingRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding:
-          EdgeInsetsDirectional.only(start: 16, end: actions.isEmpty ? 16 : 4),
+      padding: EdgeInsetsDirectional.only(
+        start: 16,
+        end: actions.isEmpty ? 16 : 4,
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
-        child: Row(children: [
-          Text(label, style: text.bodyLarge),
-          const SizedBox(width: 24),
-          Expanded(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+        child: Row(
+          children: [
+            Text(label, style: text.bodyLarge),
+            const SizedBox(width: 24),
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: text.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             ),
-          ),
-          if (actions.isNotEmpty) const SizedBox(width: 4),
-          ...actions,
-        ]),
+            if (actions.isNotEmpty) const SizedBox(width: 4),
+            ...actions,
+          ],
+        ),
       ),
     );
   }

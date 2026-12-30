@@ -106,52 +106,47 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapMenuItem(
-    WidgetTester tester,
-    String tooltip,
-    String item,
-  ) async {
+  Future<void> tapDefaultAction(WidgetTester tester, String label) async {
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip(tooltip));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(item));
+      await tester.tap(find.text(label));
       await tester.pump();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await pumpEventQueue();
     });
     await tester.pumpAndSettle();
   }
 
-  testWidgets('default rule can be set, replaced and cleared from the menu', (
-    tester,
-  ) async {
-    await openMenus(tester, [_plugin('Lanerc-app'), _plugin('Mikan')]);
-    expect(find.text('默认'), findsNothing);
+  testWidgets(
+    'default rule can be set, replaced and cleared from the detail pane',
+    (tester) async {
+      await openMenus(tester, [_plugin('Lanerc-app'), _plugin('Mikan')]);
+      Finder row(String name) => find.byWidgetPredicate(
+        (widget) => widget is Padding && widget.key == ValueKey(name),
+      );
+      Finder badgeIn(String name) =>
+          find.descendant(of: row(name), matching: find.text('默认'));
+      expect(badgeIn('Lanerc-app'), findsNothing);
+      expect(badgeIn('Mikan'), findsNothing);
 
-    await tapMenuItem(tester, 'Lanerc-app 的更多操作', '设为默认规则');
+      await tester.tap(row('Lanerc-app'));
+      await tester.pumpAndSettle();
+      await tapDefaultAction(tester, '设为默认规则');
 
-    expect(RulePlaybackPreferences.defaultRuleName, 'Lanerc-app');
-    expect(find.text('默认'), findsOneWidget);
-    final firstCard = find.byKey(const ValueKey('Lanerc-app'));
-    expect(
-      find.descendant(of: firstCard, matching: find.text('默认')),
-      findsOneWidget,
-    );
+      expect(RulePlaybackPreferences.defaultRuleName, 'Lanerc-app');
+      expect(badgeIn('Lanerc-app'), findsOneWidget);
+      expect(badgeIn('Mikan'), findsNothing);
 
-    await tapMenuItem(tester, 'Mikan 的更多操作', '设为默认规则');
-    expect(RulePlaybackPreferences.defaultRuleName, 'Mikan');
-    expect(find.text('默认'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('Mikan')),
-        matching: find.text('默认'),
-      ),
-      findsOneWidget,
-    );
+      await tester.tap(row('Mikan'));
+      await tester.pumpAndSettle();
+      await tapDefaultAction(tester, '设为默认规则');
+      expect(RulePlaybackPreferences.defaultRuleName, 'Mikan');
+      expect(badgeIn('Lanerc-app'), findsNothing);
+      expect(badgeIn('Mikan'), findsOneWidget);
 
-    await tapMenuItem(tester, 'Mikan 的更多操作', '取消默认规则');
-    expect(RulePlaybackPreferences.defaultRuleName, isNull);
-    expect(find.text('默认'), findsNothing);
-  });
+      await tapDefaultAction(tester, '取消默认规则');
+      expect(RulePlaybackPreferences.defaultRuleName, isNull);
+      expect(badgeIn('Mikan'), findsNothing);
+    },
+  );
 
   testWidgets('playback memory switch can be turned off and on', (
     tester,

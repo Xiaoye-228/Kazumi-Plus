@@ -70,14 +70,15 @@ class _SearchPageState extends State<SearchPage> {
     _showR18 = GStorage.getSetting(SettingsKeys.bangumiShowR18);
     _r18SettingSubscription =
         GStorage.watchSettings([SettingsKeys.bangumiShowR18]).listen((_) {
-      final showR18 = GStorage.getSetting(SettingsKeys.bangumiShowR18);
-      if (!mounted || showR18 == _showR18) return;
-      setState(() => _showR18 = showR18);
-      final query = _submittedQuery;
-      if (query != null && !SearchParser(query).toFilterState().isIdSearch) {
-        _open(query);
-      }
-    });
+          final showR18 = GStorage.getSetting(SettingsKeys.bangumiShowR18);
+          if (!mounted || showR18 == _showR18) return;
+          setState(() => _showR18 = showR18);
+          final query = _submittedQuery;
+          if (query != null &&
+              !SearchParser(query).toFilterState().isIdSearch) {
+            _open(query);
+          }
+        });
     _scroll.addListener(_onScroll);
     _controller.loadSearchHistories();
     if (widget.initialQuery.isNotEmpty) {
@@ -226,11 +227,14 @@ class _SearchPageState extends State<SearchPage> {
         textInputAction: TextInputAction.search,
         constraints: const BoxConstraints(minHeight: _searchFieldHeight),
         elevation: const WidgetStatePropertyAll(0),
-        backgroundColor: WidgetStatePropertyAll(raised && _scrolledUnder.value
-            ? colors.surfaceBright
-            : colors.surfaceContainerHigh),
-        padding:
-            const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4)),
+        backgroundColor: WidgetStatePropertyAll(
+          raised && _scrolledUnder.value
+              ? colors.surfaceBright
+              : colors.surfaceContainerHigh,
+        ),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 4),
+        ),
         leading: IconButton(
           tooltip: '返回',
           style: _touchTarget,
@@ -279,10 +283,7 @@ class _SearchPageState extends State<SearchPage> {
       SliverToBoxAdapter(
         child: _ListHeader(
           title: '最近搜索',
-          action: TextButton(
-            onPressed: _clearHistory,
-            child: const Text('清空'),
-          ),
+          action: TextButton(onPressed: _clearHistory, child: const Text('清空')),
         ),
       ),
       SliverList.separated(
@@ -312,8 +313,10 @@ class _SearchPageState extends State<SearchPage> {
         ..._controller.loadAbandonedBangumiIds(),
     };
     final items = allItems
-        .where((item) =>
-            (_showR18 || !item.isAdultContent) && !hidden.contains(item.id))
+        .where(
+          (item) =>
+              (_showR18 || !item.isAdultContent) && !hidden.contains(item.id),
+        )
         .toList();
     final hiddenCount = allItems.length - items.length;
     final busy = _controller.isLoading;
@@ -324,7 +327,9 @@ class _SearchPageState extends State<SearchPage> {
       SliverToBoxAdapter(
         child: _ListHeader(
           title: '搜索结果',
-          note: hiddenCount == 0 ? null : '已隐藏 $hiddenCount 部',
+          note: hiddenCount == 0
+              ? '${items.length} 部番剧'
+              : '${items.length} 部番剧 · 隐藏 $hiddenCount 部',
           action: filters.isIdSearch
               ? null
               : _SearchSortMenu(
@@ -379,10 +384,8 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                 )
               : _controller.isTimeOut
-                  ? BangumiMirrorErrorWidget(
-                      onRetry: () => _search(filters),
-                    )
-                  : _emptyState(filters, hiddenCount),
+              ? BangumiMirrorErrorWidget(onRetry: () => _search(filters))
+              : _emptyState(filters, hiddenCount),
         ),
       if (authError == null && items.isNotEmpty)
         SliverToBoxAdapter(
@@ -392,11 +395,8 @@ class _SearchPageState extends State<SearchPage> {
               child: busy
                   ? const LoadingIndicator()
                   : _controller.hasMoreSearchResults
-                      ? TextButton(
-                          onPressed: _loadMore,
-                          child: const Text('加载更多'),
-                        )
-                      : null,
+                  ? TextButton(onPressed: _loadMore, child: const Text('加载更多'))
+                  : null,
             ),
           ),
         ),
@@ -405,59 +405,68 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _emptyState(SearchFilterState filters, int hiddenCount) =>
       hiddenCount > 0
-          ? GeneralEmptyState(
-              icon: Icons.visibility_off_rounded,
-              title: '结果都被隐藏了',
-              actions: [
-                StateActionButton.tonal(
-                  onPressed: () => _Facet.library.clear(_controller, _edit),
-                  text: '显示全部',
-                ),
-              ],
-            )
-          : GeneralEmptyState(
-              icon: Icons.search_off_rounded,
-              title: '没有找到番剧',
-              actions: [
-                if (filters.keyword.isNotEmpty && _hasFacets(filters))
-                  StateActionButton.tonal(
-                    onPressed: () => _edit(SearchFilterState(
-                      keyword: filters.keyword,
-                      sort: filters.sort,
-                    )),
-                    text: '清除筛选',
+      ? GeneralEmptyState(
+          icon: Icons.visibility_off_rounded,
+          title: '这些番剧被筛选隐藏了',
+          actions: [
+            if (!filters.isIdSearch)
+              StateActionButton.tonal(
+                onPressed: () => _Facet.library.clear(_controller, _edit),
+                text: '显示全部',
+              ),
+          ],
+        )
+      : GeneralEmptyState(
+          icon: Icons.search_off_rounded,
+          title: '没有找到番剧',
+          actions: [
+            if (filters.keyword.isNotEmpty && _hasFacets(filters))
+              StateActionButton.tonal(
+                onPressed: () => _edit(
+                  SearchFilterState(
+                    keyword: filters.keyword,
+                    sort: filters.sort,
                   ),
-              ],
-            );
+                ),
+                text: '清除筛选',
+              ),
+          ],
+        );
 
   Widget _content({
     required EdgeInsets padding,
     required double width,
     Widget? leading,
   }) {
-    return Observer(builder: (_) {
-      final listed =
-          _hasSearched ? _controller.bangumiList : _controller.searchHistories;
-      return CustomScrollView(
-        controller: _scroll,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          if (leading != null) SliverToBoxAdapter(child: leading),
-          SliverPadding(
-            padding: padding.copyWith(
-              right: padding.right +
-                  (_hasSearched
-                      ? 0
-                      : width - _SearchResultGrid.leadingWidth(width)),
-              bottom: listed.isEmpty ? 0 : null,
+    return Observer(
+      builder: (_) {
+        final listed = _hasSearched
+            ? _controller.bangumiList
+            : _controller.searchHistories;
+        return CustomScrollView(
+          controller: _scroll,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            if (leading != null) SliverToBoxAdapter(child: leading),
+            SliverPadding(
+              padding: padding.copyWith(
+                right:
+                    padding.right +
+                    (_hasSearched
+                        ? 0
+                        : width - _SearchResultGrid.leadingWidth(width)),
+                bottom: listed.isEmpty ? 0 : null,
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: _hasSearched
+                    ? _resultSlivers(width)
+                    : _historySlivers(),
+              ),
             ),
-            sliver: SliverMainAxisGroup(
-              slivers: _hasSearched ? _resultSlivers(width) : _historySlivers(),
-            ),
-          ),
-        ],
-      );
-    });
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -484,8 +493,8 @@ class _SearchPageState extends State<SearchPage> {
     final top = compact || closeRow
         ? _fieldGap
         : short
-            ? 16.0
-            : 24.0;
+        ? 16.0
+        : 24.0;
     final background = Theme.of(context).scaffoldBackgroundColor;
     final results = Scaffold(
       appBar: SysAppBar(
@@ -497,7 +506,10 @@ class _SearchPageState extends State<SearchPage> {
         titleSpacing: margin - 8,
         title: Padding(
           padding: EdgeInsets.only(
-              left: 8, right: isDesktop() ? 0 : 8, top: top - _fieldGap),
+            left: 8,
+            right: isDesktop() ? 0 : 8,
+            top: top - _fieldGap,
+          ),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: SizedBox(

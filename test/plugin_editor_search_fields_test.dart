@@ -164,7 +164,7 @@ Future<Plugin> _saveRule(
 
   // Real file writes need to finish outside the widget test's fake clock.
   await tester.runAsync(() async {
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byTooltip('保存规则'));
     await tester.pump();
     await Future<void>.delayed(const Duration(milliseconds: 300));
   });
@@ -500,7 +500,7 @@ void main() {
           await _type(tester, '规则版本', '2.0');
         }
         await tester.runAsync(() async {
-          await tester.tap(find.text('保存'));
+          await tester.tap(find.byTooltip('保存规则'));
           await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 300));
         });
@@ -538,8 +538,8 @@ void main() {
     final controller = PluginsController();
     await tester.runAsync(() => controller.init());
     await _pump(tester, section: '选集', plugin: plugin, controller: controller);
-    await tester.ensureVisible(find.text('保存'));
-    await tester.tap(find.text('保存'));
+    await tester.ensureVisible(find.byTooltip('保存规则'));
+    await tester.tap(find.byTooltip('保存规则'));
     await tester.pumpAndSettle();
     expect(find.textContaining('JSONPath 必须以'), findsOneWidget);
   });

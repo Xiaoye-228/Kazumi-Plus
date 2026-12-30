@@ -8,12 +8,16 @@ import 'package:kazumi/pages/search/search_page.dart';
 import 'package:kazumi/repositories/collect_repository.dart';
 import 'package:kazumi/repositories/search_history_repository.dart';
 import 'package:kazumi/modules/search/search_history_module.dart';
+import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/search_parser.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _Collect implements ICollectRepository {
+  @override
+  Set<int> getBangumiIdsByTypes(List<CollectType> types) => const {};
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -131,37 +135,30 @@ void main() {
       start: DateTime(2026, 1, 1),
       end: DateTime(2026, 1, 3),
     );
-    Future<void> openPicker() async {
-      final custom = find.text('自定义日期');
-      await tester.ensureVisible(custom);
-      await tester.tap(custom);
+    final customDate = find.byTooltip('自定义日期');
+    Future<DateRangePickerDialog> openPicker() async {
+      await tester.ensureVisible(customDate);
+      await tester.tap(customDate);
       await tester.pumpAndSettle();
-      final picker = tester.widget<DateRangePickerDialog>(
+      return tester.widget<DateRangePickerDialog>(
         find.byType(DateRangePickerDialog),
       );
-      expect(picker.initialDateRange, range);
     }
 
-    await tester.enterText(find.byType(TextField).first, query);
-    await tester.tap(find.text('按条件查找'));
+    final initial = await openPicker();
+    expect(initial.initialDateRange, isNull);
+    Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop(range);
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    for (var round = 0; round < 2; round++) {
-      await openPicker();
-      Navigator.of(
-        tester.element(find.byType(DateRangePickerDialog)),
-      ).pop(range);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2026-01-01 至 2026-01-03'), findsWidgets);
-    }
-    await tester.tap(find.text('查看结果'));
-    await tester.pumpAndSettle();
+
     expect(controller.submitted, query);
     final state = SearchParser(controller.submitted!).toFilterState();
     expect(state.dateRange!.end, '2026-01-03');
     expect(state.effectiveDateRange!.end, '2026-01-04');
-    await tester.tap(find.byTooltip('筛选番剧'));
-    await tester.pumpAndSettle();
-    await openPicker();
+    expect(find.textContaining('2026-01-01 至 2026-01-03'), findsWidgets);
+
+    final reopened = await openPicker();
+    expect(reopened.initialDateRange, range);
     Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

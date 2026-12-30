@@ -130,58 +130,69 @@ class _PluginViewPageState extends State<PluginViewPage> {
       initialValue = null;
     }
     if (mounted) {
-      await showRuleImportDialog(context, _controller,
-          initialValue: initialValue ?? '');
+      await showRuleImportDialog(
+        context,
+        _controller,
+        initialValue: initialValue ?? '',
+      );
     }
   }
 
   Future<void> _importFromFile() async {
     try {
       final result = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: const ['json'],
-          withData: true);
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        withData: true,
+      );
       if (result == null) return;
       final file = result.files.single;
-      final bytes = file.bytes ??
+      final bytes =
+          file.bytes ??
           (file.path == null ? null : await File(file.path!).readAsBytes());
       if (bytes == null) throw const FileSystemException('无法读取所选文件');
       final parsed = PluginImportParser.parse(utf8.decode(bytes));
       if (parsed.plugins.isEmpty) {
         KazumiDialog.showToast(
-            message: parsed.failures.isEmpty
-                ? '文件中没有可导入的规则'
-                : parsed.failures.first);
+          message: parsed.failures.isEmpty
+              ? '文件中没有可导入的规则'
+              : parsed.failures.first,
+        );
         return;
       }
       await _controller.updatePlugins(parsed.plugins);
       KazumiDialog.showToast(
-          message: '已导入 ${parsed.plugins.length} 条规则，'
-              '跳过重复 ${parsed.duplicateCount} 条，失败 ${parsed.failureCount} 条');
+        message:
+            '已导入 ${parsed.plugins.length} 条规则，'
+            '跳过重复 ${parsed.duplicateCount} 条，失败 ${parsed.failureCount} 条',
+      );
     } catch (error, stackTrace) {
-      KazumiLogger().e('Plugin: failed to import rules from file',
-          error: error, stackTrace: stackTrace);
+      KazumiLogger().e(
+        'Plugin: failed to import rules from file',
+        error: error,
+        stackTrace: stackTrace,
+      );
       KazumiDialog.showToast(message: '导入规则文件失败：$error');
     }
   }
 
   void _leaveSelection() => setState(() {
-        _selecting = false;
-        _selectedKeys.clear();
-      });
+    _selecting = false;
+    _selectedKeys.clear();
+  });
 
   bool _isSelected(Plugin plugin) =>
       _selectedKeys.contains(pluginNameKey(plugin.name));
 
   Set<String> get _selectedNames => {
-        for (final plugin in _controller.pluginList)
-          if (_isSelected(plugin)) plugin.name,
-      };
+    for (final plugin in _controller.pluginList)
+      if (_isSelected(plugin)) plugin.name,
+  };
 
   void _toggleSelection(Plugin plugin) => setState(() {
-        final key = pluginNameKey(plugin.name);
-        if (!_selectedKeys.add(key)) _selectedKeys.remove(key);
-      });
+    final key = pluginNameKey(plugin.name);
+    if (!_selectedKeys.add(key)) _selectedKeys.remove(key);
+  });
 
   Future<void> _deleteSelected() async {
     final names = _selectedNames;
@@ -194,58 +205,69 @@ class _PluginViewPageState extends State<PluginViewPage> {
   }
 
   void _toggleSelectAll(List<Plugin> visible) => setState(() {
-        final keys = visible.map((plugin) => pluginNameKey(plugin.name));
-        if (_selectedKeys.containsAll(keys)) {
-          _selectedKeys.removeAll(keys);
-        } else {
-          _selectedKeys.addAll(keys);
-        }
-      });
+    final keys = visible.map((plugin) => pluginNameKey(plugin.name));
+    if (_selectedKeys.containsAll(keys)) {
+      _selectedKeys.removeAll(keys);
+    } else {
+      _selectedKeys.addAll(keys);
+    }
+  });
 
   void _leaveSearch() => setState(() {
-        _searching = false;
-        _search.clear();
-      });
+    _searching = false;
+    _search.clear();
+  });
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !_selecting && !_searching,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          _selecting ? _leaveSelection() : _leaveSearch();
-        },
-        child: LayoutBuilder(
-          builder: (context, constraints) => Observer(builder: (context) {
-            final all = _controller.pluginList.toList();
-            if (all.isEmpty || !RuleTwoPane.fits(constraints)) {
-              return _buildList(all);
-            }
-            final current = _controller.pluginNamed(_detailName ?? '')?.name ??
-                all.first.name;
-            return RuleTwoPane(
-              leading: _buildList(all, current: current),
-              detail: SingleChildScrollView(
-                key: ValueKey(current),
-                child: PluginDetailView(name: current, controller: _controller),
+    canPop: !_selecting && !_searching,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) return;
+      _selecting ? _leaveSelection() : _leaveSearch();
+    },
+    child: LayoutBuilder(
+      builder: (context, constraints) => Observer(
+        builder: (context) {
+          final all = _controller.pluginList.toList();
+          if (all.isEmpty || !RuleTwoPane.fits(constraints)) {
+            return _buildList(all);
+          }
+          final current =
+              _controller.pluginNamed(_detailName ?? '')?.name ??
+              all.first.name;
+          return RuleTwoPane(
+            leading: _buildList(all, current: current),
+            detail: SingleChildScrollView(
+              key: ValueKey(current),
+              child: PluginDetailView(
+                name: current,
+                controller: _controller,
+                onRulePreferencesChanged: () => setState(() {}),
               ),
-            );
-          }),
-        ),
-      );
+            ),
+          );
+        },
+      ),
+    ),
+  );
 
   /// [current] is the rule in the detail pane, null without one.
   Widget _buildList(List<Plugin> all, {String? current}) {
     final colors = Theme.of(context).colorScheme;
     final updates = all
-        .where((plugin) =>
-            _controller.pluginUpdateStatus(plugin) ==
-            PluginUpdateAvailability.updatable)
+        .where(
+          (plugin) =>
+              _controller.pluginUpdateStatus(plugin) ==
+              PluginUpdateAvailability.updatable,
+        )
         .toList();
     final query = _search.text.trim().toLowerCase();
     final visible = all
-        .where((plugin) =>
-            plugin.name.toLowerCase().contains(query) ||
-            plugin.baseUrl.toLowerCase().contains(query))
+        .where(
+          (plugin) =>
+              plugin.name.toLowerCase().contains(query) ||
+              plugin.baseUrl.toLowerCase().contains(query),
+        )
         .toList();
     final canReorder = query.isEmpty && !_selecting;
     return Scaffold(
@@ -254,152 +276,162 @@ class _PluginViewPageState extends State<PluginViewPage> {
           : FloatingActionButtonLocation.endFloat,
       floatingActionButton: _selecting
           ? _buildSelectionToolbar(visible)
-          : FabMenu(tooltip: '添加规则', items: [
-              FabMenuItem(
-                icon: Icons.edit_note_rounded,
-                label: '新建规则',
-                onPressed: () => context.pushNamed('/settings/plugin/editor',
-                    arguments: Plugin.fromTemplate()),
-              ),
-              FabMenuItem(
-                icon: Icons.file_open_rounded,
-                label: '从文件导入',
-                onPressed: _importFromFile,
-              ),
-              FabMenuItem(
-                icon: Icons.content_paste_rounded,
-                label: '从剪贴板导入',
-                onPressed: _importFromClipboard,
-              ),
-              FabMenuItem(
-                icon: Icons.storefront_rounded,
-                label: '规则仓库',
-                onPressed: () => context.pushNamed('/settings/plugin/shop'),
-              ),
-              FabMenuItem(
-                icon: Icons.key_rounded,
-                label: '规则账号',
-                onPressed: () =>
-                    context.pushNamed('/settings/plugin/accounts'),
-              ),
-            ]),
-      body: CustomScrollView(slivers: [
-        SettingsLargeAppBar(
-          title: '规则',
-          subtitle: all.isEmpty
-              ? null
-              : [
-                  '${all.length} 个播放来源',
-                  if (updates.isNotEmpty) '${updates.length} 个可更新',
-                ].join(' · '),
-          searchField: _searching
-              ? RuleSearchField(
-                  controller: _search,
-                  hint: '搜索规则',
-                  onChanged: (_) => setState(() {}),
-                  onClose: _leaveSearch,
-                )
-              : null,
-          actions: [
-            if (!_searching && all.isNotEmpty) ...[
-              IconButton(
-                tooltip: '搜索规则',
-                onPressed: () => setState(() => _searching = true),
-                icon: const Icon(Icons.search_rounded),
-              ),
-              IconButton(
-                tooltip: _selecting ? '退出多选' : '批量选择',
-                isSelected: _selecting,
-                onPressed: _selecting
-                    ? _leaveSelection
-                    : () => setState(() => _selecting = true),
-                icon: const Icon(Icons.checklist_rounded),
-              ),
-            ],
-          ],
-        ),
-        if (all.isNotEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            sliver: SliverToBoxAdapter(
-              child: TonalCard(
-                child: SettingsTile.switchTile(
-                  leading: Icons.bookmark_added_outlined,
-                  title: const Text('记住播放来源'),
-                  description: Text(
-                    RulePlaybackPreferences.memoryEnabled
-                        ? '自动使用上次选择的来源和搜索结果；没有记忆时按默认规则搜索'
-                        : '关闭后「开始观看」直接打开来源选择；已保存的默认规则和来源记忆不会清除',
+          : FabMenu(
+              tooltip: '添加规则',
+              items: [
+                FabMenuItem(
+                  icon: Icons.edit_note_rounded,
+                  label: '新建规则',
+                  onPressed: () => context.pushNamed(
+                    '/settings/plugin/editor',
+                    arguments: Plugin.fromTemplate(),
                   ),
-                  initialValue: RulePlaybackPreferences.memoryEnabled,
-                  onToggle: (value) =>
-                      unawaited(_togglePlaybackMemory(value)),
                 ),
-              ),
+                FabMenuItem(
+                  icon: Icons.file_open_rounded,
+                  label: '从文件导入',
+                  onPressed: _importFromFile,
+                ),
+                FabMenuItem(
+                  icon: Icons.content_paste_rounded,
+                  label: '从剪贴板导入',
+                  onPressed: _importFromClipboard,
+                ),
+                FabMenuItem(
+                  icon: Icons.storefront_rounded,
+                  label: '规则仓库',
+                  onPressed: () => context.pushNamed('/settings/plugin/shop'),
+                ),
+                FabMenuItem(
+                  icon: Icons.key_rounded,
+                  label: '规则账号',
+                  onPressed: () =>
+                      context.pushNamed('/settings/plugin/accounts'),
+                ),
+              ],
             ),
-          ),
-        SliverToBoxAdapter(
-          child: AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 300),
-            curve: Curves.easeInOutCubicEmphasized,
-            alignment: Alignment.topCenter,
-            child: _searching || (updates.isEmpty && !_catalogFailed)
-                ? const SizedBox(width: double.infinity, height: 8)
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    child: _buildUpdateRow(updates, primary: current == null),
-                  ),
-          ),
-        ),
-        if (visible.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: all.isEmpty
-                ? GeneralEmptyState(
-                    icon: Icons.extension_rounded,
-                    title: '还没有安装规则',
-                    actions: [
-                      StateActionButton(
-                        onPressed: () =>
-                            context.pushNamed('/settings/plugin/shop'),
-                        icon: Icons.storefront_rounded,
-                        text: '浏览规则仓库',
-                      ),
-                    ],
+      body: CustomScrollView(
+        slivers: [
+          SettingsLargeAppBar(
+            title: '规则',
+            subtitle: all.isEmpty
+                ? null
+                : [
+                    '${all.length} 个播放来源',
+                    if (updates.isNotEmpty) '${updates.length} 个可更新',
+                  ].join(' · '),
+            searchField: _searching
+                ? RuleSearchField(
+                    controller: _search,
+                    hint: '搜索规则',
+                    onChanged: (_) => setState(() {}),
+                    onClose: _leaveSearch,
                   )
-                : const GeneralEmptyState(
-                    icon: Icons.search_off_rounded, title: '没有匹配的规则'),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
-            sliver: SliverReorderableList(
-              itemCount: visible.length,
-              proxyDecorator: (child, index, animation) => Material(
-                elevation: 8,
-                color: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: child,
-              ),
-              onReorderItem: (oldIndex, newIndex) => unawaited(
-                  reorderPluginWithFeedback(_controller, oldIndex, newIndex)),
-              itemBuilder: (context, index) => Padding(
-                key: ValueKey(visible[index].name),
-                padding: const EdgeInsets.only(bottom: splitListRowGap),
-                child: _buildRow(
-                  visible[index],
-                  index: index,
-                  last: index == visible.length - 1,
-                  canReorder: canReorder,
-                  current: current,
+                : null,
+            actions: [
+              if (!_searching && all.isNotEmpty) ...[
+                IconButton(
+                  tooltip: '搜索规则',
+                  onPressed: () => setState(() => _searching = true),
+                  icon: const Icon(Icons.search_rounded),
+                ),
+                IconButton(
+                  tooltip: _selecting ? '退出多选' : '批量选择',
+                  isSelected: _selecting,
+                  onPressed: _selecting
+                      ? _leaveSelection
+                      : () => setState(() => _selecting = true),
+                  icon: const Icon(Icons.checklist_rounded),
+                ),
+              ],
+            ],
+          ),
+          if (all.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              sliver: SliverToBoxAdapter(
+                child: TonalCard(
+                  child: SettingsTile.switchTile(
+                    leading: Icons.bookmark_added_outlined,
+                    title: const Text('记住播放来源'),
+                    description: Text(
+                      RulePlaybackPreferences.memoryEnabled
+                          ? '自动使用上次选择的来源和搜索结果；没有记忆时按默认规则搜索'
+                          : '关闭后「开始观看」直接打开来源选择；已保存的默认规则和来源记忆不会清除',
+                    ),
+                    initialValue: RulePlaybackPreferences.memoryEnabled,
+                    onToggle: (value) =>
+                        unawaited(_togglePlaybackMemory(value)),
+                  ),
                 ),
               ),
             ),
+          SliverToBoxAdapter(
+            child: AnimatedSize(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 300),
+              curve: Curves.easeInOutCubicEmphasized,
+              alignment: Alignment.topCenter,
+              child: _searching || (updates.isEmpty && !_catalogFailed)
+                  ? const SizedBox(width: double.infinity, height: 8)
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      child: _buildUpdateRow(updates, primary: current == null),
+                    ),
+            ),
           ),
-      ]),
+          if (visible.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: all.isEmpty
+                  ? GeneralEmptyState(
+                      icon: Icons.extension_rounded,
+                      title: '还没有安装规则',
+                      actions: [
+                        StateActionButton(
+                          onPressed: () =>
+                              context.pushNamed('/settings/plugin/shop'),
+                          icon: Icons.storefront_rounded,
+                          text: '浏览规则仓库',
+                        ),
+                      ],
+                    )
+                  : const GeneralEmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: '没有匹配的规则',
+                    ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
+              sliver: SliverReorderableList(
+                itemCount: visible.length,
+                proxyDecorator: (child, index, animation) => Material(
+                  elevation: 8,
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
+                onReorderItem: (oldIndex, newIndex) => unawaited(
+                  reorderPluginWithFeedback(_controller, oldIndex, newIndex),
+                ),
+                itemBuilder: (context, index) => Padding(
+                  key: ValueKey(visible[index].name),
+                  padding: const EdgeInsets.only(bottom: splitListRowGap),
+                  child: _buildRow(
+                    visible[index],
+                    index: index,
+                    last: index == visible.length - 1,
+                    canReorder: canReorder,
+                    current: current,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -407,46 +439,54 @@ class _PluginViewPageState extends State<PluginViewPage> {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final failed = updates.isEmpty;
-    return Row(spacing: 16, children: [
-      StateIconBadge(
-        icon: failed ? Icons.cloud_off_rounded : Icons.sync_rounded,
-        shape: MaterialShapes.sunny,
-        size: 56,
-        iconSize: 24,
-        backgroundColor:
-            failed ? colors.surfaceContainerHighest : colors.primaryContainer,
-        foregroundColor:
-            failed ? colors.onSurfaceVariant : colors.onPrimaryContainer,
-      ),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              failed ? '无法检查更新' : '${updates.length} 条规则可更新',
-              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            Text(
-              failed
-                  ? '已安装的规则仍可使用'
-                  : updates.map((plugin) => plugin.name).join('、'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ],
+    return Row(
+      spacing: 16,
+      children: [
+        StateIconBadge(
+          icon: failed ? Icons.cloud_off_rounded : Icons.sync_rounded,
+          shape: MaterialShapes.sunny,
+          size: 56,
+          iconSize: 24,
+          backgroundColor: failed
+              ? colors.surfaceContainerHighest
+              : colors.primaryContainer,
+          foregroundColor: failed
+              ? colors.onSurfaceVariant
+              : colors.onPrimaryContainer,
         ),
-      ),
-      if (failed)
-        StateActionButton.tonal(onPressed: _loadUpdateStatus, text: '重试')
-      else
-        (primary ? FilledButton.new : FilledButton.tonal)(
-          style: StateActionButton.styleOf(context),
-          onPressed: _updating ? null : _updateAll,
-          child:
-              _updating ? const LoadingIndicator(size: 24) : const Text('更新'),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                failed ? '无法检查更新' : '${updates.length} 条规则可更新',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                failed
+                    ? '已安装的规则仍可使用'
+                    : updates.map((plugin) => plugin.name).join('、'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
-    ]);
+        if (failed)
+          StateActionButton.tonal(onPressed: _loadUpdateStatus, text: '重试')
+        else
+          (primary ? FilledButton.new : FilledButton.tonal)(
+            style: StateActionButton.styleOf(context),
+            onPressed: _updating ? null : _updateAll,
+            child: _updating
+                ? const LoadingIndicator(size: 24)
+                : const Text('更新'),
+          ),
+      ],
+    );
   }
 
   Widget _buildRow(
@@ -461,7 +501,8 @@ class _PluginViewPageState extends State<PluginViewPage> {
     final checked = _isSelected(plugin);
     final highlighted = _selecting ? checked : name == current;
     final defaultName = RulePlaybackPreferences.defaultRuleName;
-    final isDefault = defaultName != null &&
+    final isDefault =
+        defaultName != null &&
         pluginNameKey(defaultName) == pluginNameKey(name);
     return SplitListRow(
       first: index == 0,
@@ -470,71 +511,83 @@ class _PluginViewPageState extends State<PluginViewPage> {
       onTap: _selecting
           ? () => _toggleSelection(plugin)
           : current != null
-              ? () => setState(() => _detailName = name)
-              : () =>
-                  context.pushNamed('/settings/plugin/detail', arguments: name),
+          ? () => setState(() => _detailName = name)
+          : () => context.pushNamed('/settings/plugin/detail', arguments: name),
       onLongPress: _selecting
           ? null
           : () => setState(() {
-                _selecting = true;
-                _selectedKeys.add(pluginNameKey(name));
-              }),
+              _selecting = true;
+              _selectedKeys.add(pluginNameKey(name));
+            }),
       child: Semantics(
         selected: highlighted,
         child: Padding(
-          padding:
-              EdgeInsetsDirectional.fromSTEB(16, 12, canReorder ? 4 : 16, 12),
-          child: Row(children: [
-            checked
-                ? StateIconBadge(
-                    icon: Icons.check_rounded,
-                    shape: RuleAvatar.shapeOf(name),
-                    size: 48,
-                    iconSize: 24,
-                    backgroundColor: colors.primary,
-                    foregroundColor: colors.onPrimary,
-                  )
-                : RuleAvatar(
-                    name: name,
-                    size: 48,
-                    color: highlighted ? colors.primary : null,
-                    foreground: highlighted ? colors.onPrimary : null,
+          padding: EdgeInsetsDirectional.fromSTEB(
+            16,
+            12,
+            canReorder ? 4 : 16,
+            12,
+          ),
+          child: Row(
+            children: [
+              checked
+                  ? StateIconBadge(
+                      icon: Icons.check_rounded,
+                      shape: RuleAvatar.shapeOf(name),
+                      size: 48,
+                      iconSize: 24,
+                      backgroundColor: colors.primary,
+                      foregroundColor: colors.onPrimary,
+                    )
+                  : RuleAvatar(
+                      name: name,
+                      size: 48,
+                      color: highlighted ? colors.primary : null,
+                      foreground: highlighted ? colors.onPrimary : null,
+                    ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: RuleRowTitle(
+                  name: name,
+                  subtitle: ruleHostOf(plugin.baseUrl),
+                ),
+              ),
+              if (isDefault)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    '默认',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: RuleRowTitle(
-                  name: name, subtitle: ruleHostOf(plugin.baseUrl)),
-            ),
-            if (isDefault)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  '默认',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w600,
+                ),
+              if (_controller.validityTracker.isSearchValid(name))
+                Tooltip(
+                  message: '搜索通过',
+                  child: Icon(
+                    Icons.verified_rounded,
+                    size: 20,
+                    color: colors.tertiary,
+                  ),
+                ),
+              if (canReorder)
+                Tooltip(
+                  message: '拖动排序',
+                  child: ReorderableDragStartListener(
+                    index: index,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Icon(
+                        Icons.drag_handle_rounded,
+                        color: colors.onSurfaceVariant,
                       ),
-                ),
-              ),
-            if (_controller.validityTracker.isSearchValid(name))
-              Tooltip(
-                message: '搜索通过',
-                child: Icon(Icons.verified_rounded,
-                    size: 20, color: colors.tertiary),
-              ),
-            if (canReorder)
-              Tooltip(
-                message: '拖动排序',
-                child: ReorderableDragStartListener(
-                  index: index,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Icon(Icons.drag_handle_rounded,
-                        color: colors.onSurfaceVariant),
+                    ),
                   ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ),
       ),
     );

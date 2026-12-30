@@ -11,14 +11,14 @@ enum _Facet {
   final String label;
 
   List<String> labelsOf(SearchPageController controller) => switch (this) {
-        genre => controller.filters.tags,
-        airing => _airingLabels(controller.filters),
-        rating => _ratingLabels(controller.filters),
-        library => [
-            if (controller.notShowWatchedBangumis) '隐藏看过的',
-            if (controller.notShowAbandonedBangumis) '隐藏抛弃的',
-          ],
-      };
+    genre => controller.filters.tags,
+    airing => _airingLabels(controller.filters),
+    rating => _ratingLabels(controller.filters),
+    library => [
+      if (controller.notShowWatchedBangumis) '隐藏看过的',
+      if (controller.notShowAbandonedBangumis) '隐藏抛弃的',
+    ],
+  };
 
   void clear(
     SearchPageController controller,
@@ -31,7 +31,8 @@ enum _Facet {
         onChanged(filters.copyWith(tags: const []));
       case airing:
         onChanged(
-            filters.copyWith(season: '', dateRange: null, weekdays: const []));
+          filters.copyWith(season: '', dateRange: null, weekdays: const []),
+        );
       case rating:
         onChanged(filters.copyWith(rankRange: null, scoreRange: null));
       case library:
@@ -57,13 +58,14 @@ const _quarterLabels = ['冬季', '春季', '夏季', '秋季'];
   return year != null && range == _yearRange(year) ? (year, 0) : null;
 }
 
-// The search API excludes the end date.
+// Custom date ranges store the inclusive end day; `effectiveDateRange`
+// converts it to the API's exclusive bound.
 SearchDateRange _yearRange(int year) =>
-    SearchDateRange(start: '$year-01-01', end: '${year + 1}-01-01');
+    SearchDateRange(start: '$year-01-01', end: '$year-12-31');
 
 DateTime? _lastDay(SearchDateRange? range) {
   final end = DateTime.tryParse(range?.end ?? '');
-  return end == null ? null : DateTime(end.year, end.month, end.day - 1);
+  return end == null ? null : DateTime(end.year, end.month, end.day);
 }
 
 String? _periodLabel(SearchFilterState state) {
@@ -77,10 +79,10 @@ String? _periodLabel(SearchFilterState state) {
 }
 
 List<String> _airingLabels(SearchFilterState state) => [
-      if (_periodLabel(state) case final label?) label,
-      if (state.weekdays.isNotEmpty)
-        '周${state.weekdays.map((day) => _weekdays[day - 1]).join('、')}',
-    ];
+  if (_periodLabel(state) case final label?) label,
+  if (state.weekdays.isNotEmpty)
+    '周${state.weekdays.map((day) => _weekdays[day - 1]).join('、')}',
+];
 
 List<String> _ratingLabels(SearchFilterState state) {
   final score = _scoreFloor(state);
@@ -130,53 +132,53 @@ class _FacetChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: height,
-        child: Observer(
-          builder: (context) => ListView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: inset),
-            children: [
-              for (final facet in _Facet.values)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: _chip(facet, facet.labelsOf(controller)),
-                ),
-              _ClearFacets(
-                controller: controller,
-                facets: _Facet.values,
-                onChanged: onChanged,
-              ),
-            ],
+    height: height,
+    child: Observer(
+      builder: (context) => ListView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        children: [
+          for (final facet in _Facet.values)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: _chip(facet, facet.labelsOf(controller)),
+            ),
+          _ClearFacets(
+            controller: controller,
+            facets: _Facet.values,
+            onChanged: onChanged,
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   Widget _chip(_Facet facet, List<String> labels) => FilterChip(
-        selected: labels.isNotEmpty,
-        showCheckmark: false,
-        visualDensity: VisualDensity.standard,
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        labelPadding: const EdgeInsetsDirectional.only(start: 8),
-        onSelected: (_) => onOpen(facet),
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 176),
-              child: Text(
-                switch (labels) {
-                  [] => facet.label,
-                  [final label] => label,
-                  [final label, ...final rest] => '$label +${rest.length}',
-                },
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const Icon(Icons.arrow_drop_down_rounded, size: 18),
-          ],
+    selected: labels.isNotEmpty,
+    showCheckmark: false,
+    visualDensity: VisualDensity.standard,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    labelPadding: const EdgeInsetsDirectional.only(start: 8),
+    onSelected: (_) => onOpen(facet),
+    label: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 176),
+          child: Text(
+            switch (labels) {
+              [] => facet.label,
+              [final label] => label,
+              [final label, ...final rest] => '$label +${rest.length}',
+            },
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
-      );
+        const Icon(Icons.arrow_drop_down_rounded, size: 18),
+      ],
+    ),
+  );
 }
 
 class _FacetSheet extends StatelessWidget {
@@ -187,43 +189,42 @@ class _FacetSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MaterialBottomSheetHeader(
-              title: facet.label,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _ClearFacets(
-                    controller: controller,
-                    facets: [facet],
-                    onChanged: controller.setFilters,
-                  ),
-                  IconButton(
-                    tooltip: '关闭',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MaterialBottomSheetHeader(
+          title: facet.label,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ClearFacets(
+                controller: controller,
+                facets: [facet],
+                onChanged: controller.setFilters,
               ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: materialBottomSheetContentPadding,
-                child: _FacetControls(
-                  controller: controller,
-                  facet: facet,
-                  onChanged: controller.setFilters,
-                ),
+              IconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      );
+        Flexible(
+          child: SingleChildScrollView(
+            padding: materialBottomSheetContentPadding,
+            child: _FacetControls(
+              controller: controller,
+              facet: facet,
+              onChanged: controller.setFilters,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _FilterPane extends StatelessWidget {
@@ -303,18 +304,18 @@ class _ClearFacets extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Observer(
-        builder: (context) =>
-            facets.any((facet) => facet.labelsOf(controller).isNotEmpty)
-                ? TextButton(
-                    onPressed: () {
-                      for (final facet in facets) {
-                        facet.clear(controller, onChanged);
-                      }
-                    },
-                    child: const Text('清除'),
-                  )
-                : const SizedBox.shrink(),
-      );
+    builder: (context) =>
+        facets.any((facet) => facet.labelsOf(controller).isNotEmpty)
+        ? TextButton(
+            onPressed: () {
+              for (final facet in facets) {
+                facet.clear(controller, onChanged);
+              }
+            },
+            child: const Text('清除'),
+          )
+        : const SizedBox.shrink(),
+  );
 }
 
 class _FacetControls extends StatelessWidget {
@@ -330,28 +331,28 @@ class _FacetControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Observer(
-        builder: (context) => switch (facet) {
-          _Facet.genre => _GenreControls(controller.filters, onChanged),
-          _Facet.airing => _AiringControls(controller.filters, onChanged),
-          _Facet.rating => _RatingControls(controller.filters, onChanged),
-          _Facet.library => Column(
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('隐藏看过的'),
-                  value: controller.notShowWatchedBangumis,
-                  onChanged: controller.setNotShowWatchedBangumis,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('隐藏抛弃的'),
-                  value: controller.notShowAbandonedBangumis,
-                  onChanged: controller.setNotShowAbandonedBangumis,
-                ),
-              ],
-            ),
-        },
-      );
+    builder: (context) => switch (facet) {
+      _Facet.genre => _GenreControls(controller.filters, onChanged),
+      _Facet.airing => _AiringControls(controller.filters, onChanged),
+      _Facet.rating => _RatingControls(controller.filters, onChanged),
+      _Facet.library => Column(
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('隐藏看过的'),
+            value: controller.notShowWatchedBangumis,
+            onChanged: controller.setNotShowWatchedBangumis,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('隐藏抛弃的'),
+            value: controller.notShowAbandonedBangumis,
+            onChanged: controller.setNotShowAbandonedBangumis,
+          ),
+        ],
+      ),
+    },
+  );
 }
 
 class _ChoiceChips<T> extends StatelessWidget {
@@ -369,19 +370,19 @@ class _ChoiceChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-        spacing: 8,
-        children: [
-          for (final value in values)
-            FilterChip(
-              label: Text(labelOf(value)),
-              selected: selected.contains(value),
-              showCheckmark: false,
-              visualDensity: VisualDensity.standard,
-              materialTapTargetSize: MaterialTapTargetSize.padded,
-              onSelected: (selected) => onToggled(value, selected),
-            ),
-        ],
-      );
+    spacing: 8,
+    children: [
+      for (final value in values)
+        FilterChip(
+          label: Text(labelOf(value)),
+          selected: selected.contains(value),
+          showCheckmark: false,
+          visualDensity: VisualDensity.standard,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          onSelected: (selected) => onToggled(value, selected),
+        ),
+    ],
+  );
 }
 
 class _GenreControls extends StatefulWidget {
@@ -404,12 +405,14 @@ class _GenreControlsState extends State<_GenreControls> {
   }
 
   void _toggle(String tag, bool selected) => widget.onChanged(
-        widget.state.copyWith(tags: [
-          for (final current in widget.state.tags)
-            if (current != tag) current,
-          if (selected) tag,
-        ]),
-      );
+    widget.state.copyWith(
+      tags: [
+        for (final current in widget.state.tags)
+          if (current != tag) current,
+        if (selected) tag,
+      ],
+    ),
+  );
 
   void _addCustom() {
     // The query syntax separates tags by spaces.
@@ -441,8 +444,10 @@ class _GenreControlsState extends State<_GenreControls> {
             filled: true,
             fillColor: colors.surfaceContainerHighest,
             visualDensity: VisualDensity.standard,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide.none,
@@ -460,9 +465,9 @@ class _GenreControlsState extends State<_GenreControls> {
 }
 
 ButtonSegment<int> _segment(int value, String label) => ButtonSegment(
-      value: value,
-      label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
-    );
+  value: value,
+  label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+);
 
 class _AiringControls extends StatelessWidget {
   const _AiringControls(this.state, this.onChanged);
@@ -470,12 +475,14 @@ class _AiringControls extends StatelessWidget {
   final SearchFilterState state;
   final ValueChanged<SearchFilterState> onChanged;
 
-  void _setPeriod(int year, int quarter) => onChanged(quarter == 0
-      ? state.copyWith(season: '', dateRange: _yearRange(year))
-      : state.copyWith(season: '${year}Q$quarter', dateRange: null));
+  void _setPeriod(int year, int quarter) => onChanged(
+    quarter == 0
+        ? state.copyWith(season: '', dateRange: _yearRange(year))
+        : state.copyWith(season: '${year}Q$quarter', dateRange: null),
+  );
 
   Future<void> _pickRange(BuildContext context) async {
-    final range = state.effectiveDateRange;
+    final range = state.dateRange;
     final start = DateTime.tryParse(range?.start ?? '');
     final end = _lastDay(range);
     final picked = await showDateRangePicker(
@@ -488,13 +495,15 @@ class _AiringControls extends StatelessWidget {
     );
     if (picked == null) return;
     final last = picked.end;
-    onChanged(state.copyWith(
-      season: '',
-      dateRange: SearchDateRange(
-        start: formatDateTime(picked.start),
-        end: formatDateTime(DateTime(last.year, last.month, last.day + 1)),
+    onChanged(
+      state.copyWith(
+        season: '',
+        dateRange: SearchDateRange(
+          start: formatDateTime(picked.start),
+          end: formatDateTime(last),
+        ),
       ),
-    ));
+    );
   }
 
   @override
@@ -566,25 +575,27 @@ class _AiringControls extends StatelessWidget {
           values: List.generate(7, (index) => index + 1),
           selected: state.weekdays,
           labelOf: (day) => '周${_weekdays[day - 1]}',
-          onToggled: (day, selected) => onChanged(state.copyWith(
-            weekdays: [
-              for (var value = 1; value <= 7; value++)
-                if (value == day ? selected : state.weekdays.contains(value))
-                  value,
-            ],
-          )),
+          onToggled: (day, selected) => onChanged(
+            state.copyWith(
+              weekdays: [
+                for (var value = 1; value <= 7; value++)
+                  if (value == day ? selected : state.weekdays.contains(value))
+                    value,
+              ],
+            ),
+          ),
         ),
       ],
     );
   }
 
   ButtonStyle _controlStyle(ColorScheme colors) => ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
-        foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
-        iconColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
-        minimumSize: const WidgetStatePropertyAll(Size.square(40)),
-        visualDensity: VisualDensity.standard,
-      );
+    backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+    foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+    iconColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+    minimumSize: const WidgetStatePropertyAll(Size.square(40)),
+    visualDensity: VisualDensity.standard,
+  );
 }
 
 class _RatingControls extends StatelessWidget {
@@ -606,10 +617,13 @@ class _RatingControls extends StatelessWidget {
             for (final score in _scorePresets) _segment(score, '$score+'),
           ],
           selected: _scoreFloor(state),
-          onSelected: (score) => onChanged(state.copyWith(
-            scoreRange:
-                score == 0 ? null : SearchDoubleRange(min: score.toDouble()),
-          )),
+          onSelected: (score) => onChanged(
+            state.copyWith(
+              scoreRange: score == 0
+                  ? null
+                  : SearchDoubleRange(min: score.toDouble()),
+            ),
+          ),
         ),
         const SizedBox(height: 24),
         const SectionHeader(title: Text('排名')),
@@ -621,9 +635,11 @@ class _RatingControls extends StatelessWidget {
             for (final rank in _rankPresets) _segment(rank, '前 $rank'),
           ],
           selected: _rankCeiling(state),
-          onSelected: (rank) => onChanged(state.copyWith(
-            rankRange: rank == 0 ? null : SearchIntRange(min: 1, max: rank),
-          )),
+          onSelected: (rank) => onChanged(
+            state.copyWith(
+              rankRange: rank == 0 ? null : SearchIntRange(min: 1, max: rank),
+            ),
+          ),
         ),
       ],
     );

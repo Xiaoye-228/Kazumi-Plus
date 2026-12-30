@@ -83,7 +83,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  testWidgets('installed catalog rule shows the full status label', (
+  testWidgets('installed catalog rule shows the installed status icon', (
     tester,
   ) async {
     final item = _item();
@@ -104,10 +104,10 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    final label = find.text('已安装');
-    expect(label, findsOneWidget);
-    // The fixed-height action row must not clip the label to a few pixels.
-    expect(tester.getSize(label).height, greaterThanOrEqualTo(16));
+    final status = find.byIcon(Icons.check_rounded);
+    expect(status, findsOneWidget);
+    expect(tester.widget<Icon>(status).semanticLabel, '已安装');
+    expect(tester.getSize(status).height, greaterThanOrEqualTo(16));
     expect(tester.takeException(), isNull);
   });
 }

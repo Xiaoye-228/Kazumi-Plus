@@ -93,20 +93,18 @@ class _SetDisplayModeState extends State<SetDisplayMode> {
           : [
               SettingsRadioSection<DisplayMode>(
                 groupValue: preferred,
-                onChanged: (DisplayMode? newMode) async {
-                  await FlutterDisplayMode.setPreferredMode(newMode!);
-                  await Future<dynamic>.delayed(
-                    const Duration(milliseconds: 100),
-                  );
-                  await fetchAll();
+                onChanged: (DisplayMode? newMode) {
+                  if (newMode != null) _load(selectedMode: newMode);
                 },
                 tiles: modes
-                    .map((e) => SettingsTile<DisplayMode>.radioTile(
-                          radioValue: e,
-                          title: e == DisplayMode.auto
-                              ? Text('自动')
-                              : Text('$e${e == active ? "  [系统]" : ""}'),
-                        ))
+                    .map(
+                      (e) => SettingsTile<DisplayMode>.radioTile(
+                        radioValue: e,
+                        title: e == DisplayMode.auto
+                            ? Text('自动')
+                            : Text('$e${e == active ? "  [系统]" : ""}'),
+                      ),
+                    )
                     .toList(),
               ),
             ],
